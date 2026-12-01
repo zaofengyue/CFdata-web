@@ -1,0 +1,917 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CFdata-Web · Cloudflare 本地优选控制台</title>
+<style>
+  :root {
+    --bg: #f3f5f9;
+    --card: #ffffff;
+    --border: #e2e8f0;
+    --text: #1e293b;
+    --muted: #64748b;
+    --primary: #2563eb;
+    --primary-hover: #1d4ed8;
+    --success: #059669;
+    --warn: #d97706;
+    --danger: #dc2626;
+    --accent: #7c3aed;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+    padding: 18px;
+  }
+  .container { max-width: 1220px; margin: 0 auto; }
+  header {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 12px; margin-bottom: 16px;
+  }
+  .brand h1 { font-size: 21px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+  .brand p { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .status-pill {
+    display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px;
+    background: var(--card); border: 1px solid var(--border); border-radius: 999px;
+    font-size: 13px; color: var(--muted);
+  }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--danger); }
+  .dot.ok { background: var(--success); }
+
+  .nav-tabs {
+    display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap;
+  }
+  .nav-btn {
+    padding: 9px 18px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--card); color: var(--text); font-size: 14px; font-weight: 600;
+    cursor: pointer; transition: .15s;
+  }
+  .nav-btn:hover { border-color: var(--primary); color: var(--primary); }
+  .nav-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+
+  .page { display: none; }
+  .page.active { display: block; }
+
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 16px 18px; margin-bottom: 16px; box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+  }
+  .card-title {
+    font-size: 15px; font-weight: 700; margin-bottom: 12px;
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+  }
+  .grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px;
+  }
+  .grid-2 {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px;
+  }
+  .field label {
+    display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 5px;
+  }
+  .field input, .field select, .field textarea {
+    width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 7px;
+    font-size: 13.5px; color: var(--text); background: #fff; outline: none;
+  }
+  .field input:focus, .field select:focus, .field textarea:focus {
+    border-color: var(--primary); box-shadow: 0 0 0 2px rgba(37,99,235,.12);
+  }
+  .field textarea { font-family: Consolas, Monaco, monospace; resize: vertical; }
+  .check-row {
+    display: flex; align-items: center; gap: 8px; font-size: 13.5px; margin-top: 6px; cursor: pointer;
+  }
+  .check-row input[type="checkbox"] { width: 16px; height: 16px; cursor: pointer; }
+
+  .btn-row { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 14px; align-items: center; }
+  .btn {
+    padding: 8px 15px; border-radius: 7px; border: 1px solid transparent;
+    font-size: 13.5px; font-weight: 600; cursor: pointer; transition: .15s;
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .btn-primary { background: var(--primary); color: #fff; }
+  .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+  .btn-accent { background: var(--accent); color: #fff; }
+  .btn-success { background: var(--success); color: #fff; }
+  .btn-warn { background: var(--warn); color: #fff; }
+  .btn-danger { background: var(--danger); color: #fff; }
+  .btn-outline { background: #fff; color: var(--text); border-color: var(--border); }
+  .btn-outline:hover:not(:disabled) { border-color: var(--primary); color: var(--primary); }
+  .btn-sm { padding: 5px 10px; font-size: 12px; }
+
+  .progress-wrap {
+    margin-top: 14px; background: #e2e8f0; border-radius: 999px; height: 22px; overflow: hidden;
+    display: none;
+  }
+  .progress-fill {
+    height: 100%; background: linear-gradient(90deg, #2563eb, #059669);
+    color: #fff; font-size: 12px; font-weight: 600; display: flex; align-items: center;
+    justify-content: center; transition: width .2s; min-width: 60px;
+  }
+
+  .subtabs { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; align-items: center; }
+  .subtab {
+    padding: 6px 14px; border-radius: 6px; border: 1px solid var(--border); background: #f8fafc;
+    font-size: 13px; font-weight: 600; cursor: pointer; color: var(--muted);
+  }
+  .subtab.active { background: #eff6ff; color: var(--primary); border-color: #93c5fd; }
+  .badge {
+    display: inline-block; padding: 1px 7px; border-radius: 999px; background: #e2e8f0;
+    color: var(--text); font-size: 11.5px; margin-left: 4px;
+  }
+
+  .table-box { max-height: 430px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 9px 11px; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  th { background: #f8fafc; font-weight: 700; color: var(--muted); position: sticky; top: 0; z-index: 1; }
+  tr:hover td { background: #f8fafc; }
+  .ip-copy {
+    font-family: Consolas, Monaco, monospace; font-weight: 600; color: var(--primary); cursor: pointer;
+  }
+  .ip-copy:hover { text-decoration: underline; }
+  .speed-hi { color: var(--success); font-weight: 700; }
+  .loss-0 { color: var(--success); font-weight: 600; }
+  .loss-warn { color: var(--warn); font-weight: 600; }
+
+  .log-box {
+    background: #0f172a; color: #cbd5e1; border-radius: 8px; padding: 12px;
+    font-family: Consolas, Monaco, monospace; font-size: 12px; height: 185px; overflow-y: auto;
+  }
+  .log-line { margin-bottom: 3px; word-break: break-all; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .toast {
+    position: fixed; right: 20px; bottom: 20px; background: #1e293b; color: #fff;
+    padding: 10px 16px; border-radius: 8px; font-size: 13px; z-index: 999; display: none;
+    box-shadow: 0 8px 24px rgba(0,0,0,.2);
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div class="brand">
+      <h1>⚡ CFdata-Web <span>本地优选控制台</span></h1>
+      <p>Cloudflare 官方优选 &amp; 第三方反代测速 · 真实 TLS 握手 + 持续带宽排序 + Gist/TG/CF DNS 一键联动</p>
+    </div>
+    <div class="status-pill">
+      <span class="dot" id="wsDot"></span>
+      <span id="wsText">连接中...</span>
+      <span id="locInfo"></span>
+    </div>
+  </header>
+
+  <div class="nav-tabs">
+    <button class="nav-btn active" onclick="switchPage('dash', this)">⚡ 优选控制台</button>
+    <button class="nav-btn" onclick="switchPage('files', this)">📁 IP 库管理 (txt)</button>
+    <button class="nav-btn" onclick="switchPage('settings', this)">⚙️ 配置中心 (Gist / TG / DNS)</button>
+  </div>
+
+  <!-- ================= 页面 1：优选控制台 ================= -->
+  <div id="page-dash" class="page active">
+    <div class="card">
+      <div class="card-title">
+        <span>🎯 扫描与测速参数</span>
+        <span class="hint">修改后自动保存至本地 config.json</span>
+      </div>
+
+      <div class="grid">
+        <div class="field">
+          <label>数据源</label>
+          <select id="sourceMode" onchange="onSourceModeChange()">
+            <option value="official_v4">官方IPv4.txt (智能分层抽样)</option>
+            <option value="official_v6">官方IPv6.txt (随机抽样)</option>
+            <option value="custom_file">自定义IP.txt</option>
+            <option value="sub_url">订阅链接 (Gist Raw 等)</option>
+            <option value="paste">手动粘贴临时列表</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>探测端口</label>
+          <select id="port">
+            <optgroup label="HTTPS 加密端口">
+              <option value="443">443 (默认)</option>
+              <option value="8443">8443</option>
+              <option value="2053">2053</option>
+              <option value="2083">2083</option>
+              <option value="2087">2087</option>
+              <option value="2096">2096</option>
+            </optgroup>
+            <optgroup label="HTTP 明文端口 (No TLS)">
+              <option value="80">80</option>
+              <option value="8080">8080</option>
+              <option value="8880">8880</option>
+              <option value="2052">2052</option>
+              <option value="2082">2082</option>
+              <option value="2086">2086</option>
+              <option value="2095">2095</option>
+            </optgroup>
+          </select>
+        </div>
+        <div class="field">
+          <label>初筛并发数</label>
+          <input type="number" id="threads" min="10" max="1000" value="120">
+        </div>
+        <div class="field">
+          <label>最大延迟阈值 (ms)</label>
+          <input type="number" id="timeoutMs" min="100" max="5000" value="800">
+        </div>
+        <div class="field">
+          <label>自动测速数量 (Top N)</label>
+          <input type="number" id="speedTopN" min="1" max="100" value="15">
+        </div>
+        <div class="field">
+          <label>机房过滤 (留空不限)</label>
+          <input type="text" id="coloFilter" placeholder="如 HKG,NRT,SJC,LAX">
+        </div>
+      </div>
+
+      <div id="subUrlBox" class="field" style="margin-top:12px; display:none;">
+        <label>订阅链接 URL (例如 revscan 产出的 Gist Raw URL)</label>
+        <input type="text" id="subUrl" placeholder="https://gist.githubusercontent.com/.../raw/proxyip.txt">
+      </div>
+
+      <div id="pasteBox" class="field" style="margin-top:12px; display:none;">
+        <label>粘贴待测 IP 列表 (支持 ip、ip:port、[ipv6]:port、CIDR、起止范围)</label>
+        <textarea id="pasteText" rows="4" placeholder="104.16.132.229&#10;1.2.3.4:8443&#10;104.16.133.0/24"></textarea>
+      </div>
+
+      <div class="field" style="margin-top:12px;">
+        <label>下载测速 URL (用于评估真实带宽，可填官方测速或自建 Worker/域名文件)</label>
+        <input type="text" id="speedUrl" value="https://speed.cloudflare.com/__down?bytes=20000000">
+      </div>
+
+      <div class="btn-row">
+        <button class="btn btn-primary" id="btnAuto" onclick="startAutoOptimize()">🚀 一键全自动优选</button>
+        <button class="btn btn-outline" id="btnScan" onclick="startScanOnly()">🔍 仅初筛 (按机房选)</button>
+        <button class="btn btn-warn" id="btnPause" onclick="togglePause()" style="display:none;">⏸ 暂停</button>
+        <button class="btn btn-danger" id="btnStop" onclick="stopTask()" style="display:none;">⏹ 停止</button>
+        <button class="btn btn-accent" id="btnCompact" onclick="compactIPv4()">✦ 精简官方IPv4子网</button>
+      </div>
+
+      <div class="progress-wrap" id="progressWrap">
+        <div class="progress-fill" id="progressFill" style="width:0%">准备中</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="subtabs">
+        <button class="subtab active" id="tabBtnRank" onclick="switchResultTab('rank')">🏆 优选排行榜 <span class="badge" id="rankCount">0</span></button>
+        <button class="subtab" id="tabBtnDC" onclick="switchResultTab('dc')">🌐 机房汇总 <span class="badge" id="dcCount">0</span></button>
+        <button class="subtab" id="tabBtnHits" onclick="switchResultTab('hits')">📡 初筛命中 <span class="badge" id="hitsCount">0</span></button>
+      </div>
+
+      <!-- 优选排行榜 -->
+      <div id="res-rank">
+        <div class="btn-row" style="margin-top:0; margin-bottom:10px;">
+          <button class="btn btn-primary btn-sm" onclick="batchSpeed()">⚡ 批量测速 Top N</button>
+          <button class="btn btn-success btn-sm" onclick="copyTopIPs(10)">📋 复制前 10 (ip:port)</button>
+          <button class="btn btn-outline btn-sm" onclick="copyTopIPs(50)">📋 复制前 50</button>
+          <button class="btn btn-outline btn-sm" onclick="window.open('/api/export/best_ip.txt')">⬇ best_ip.txt</button>
+          <button class="btn btn-outline btn-sm" onclick="window.open('/api/export/result.csv')">⬇ result.csv</button>
+          <button class="btn btn-outline btn-sm" onclick="pushResults(['gist'])">☁ 上传 Gist</button>
+          <button class="btn btn-outline btn-sm" onclick="pushResults(['tg'])">✈ 推送 TG</button>
+          <button class="btn btn-outline btn-sm" onclick="pushResults(['dns'])">🌍 更新 CF DNS</button>
+        </div>
+        <div class="table-box">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>IP:端口 (点击复制)</th>
+                <th>机房</th>
+                <th>城市</th>
+                <th>丢包率</th>
+                <th>平均延迟</th>
+                <th>抖动</th>
+                <th>持续均速 / 峰值</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="rankBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 机房汇总 -->
+      <div id="res-dc" style="display:none;">
+        <div class="btn-row" style="margin-top:0; margin-bottom:10px;">
+          <button class="btn btn-primary btn-sm" onclick="testDC('')">测试全部命中机房</button>
+          <span class="hint">点击对应机房的“详细测试”，可只针对该机房做多轮握手评估</span>
+        </div>
+        <div class="table-box">
+          <table>
+            <thead>
+              <tr>
+                <th>机房 (Colo)</th>
+                <th>地区</th>
+                <th>城市</th>
+                <th>命中 IP 数</th>
+                <th>最低延迟</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="dcBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 初筛列表 -->
+      <div id="res-hits" style="display:none;">
+        <div class="table-box">
+          <table>
+            <thead>
+              <tr>
+                <th>IP:端口 (点击复制)</th>
+                <th>机房</th>
+                <th>地区</th>
+                <th>城市</th>
+                <th>初筛延迟</th>
+              </tr>
+            </thead>
+            <tbody id="hitsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>📝 运行日志</span>
+        <button class="btn btn-outline btn-sm" onclick="document.getElementById('logBox').innerHTML=''">清空日志</button>
+      </div>
+      <div class="log-box" id="logBox"></div>
+    </div>
+  </div>
+
+  <!-- ================= 页面 2：IP 库管理 ================= -->
+  <div id="page-files" class="page">
+    <div class="card">
+      <div class="card-title">
+        <span>📁 本地 IP 库直接编辑 (与程序同目录 txt 实时同步)</span>
+      </div>
+      <div class="btn-row" style="margin-top:0; margin-bottom:12px;">
+        <button class="btn btn-outline" onclick="loadFile('官方IPv4.txt')">📄 官方IPv4.txt</button>
+        <button class="btn btn-outline" onclick="loadFile('官方IPv6.txt')">📄 官方IPv6.txt</button>
+        <button class="btn btn-outline" onclick="loadFile('自定义IP.txt')">📄 自定义IP.txt</button>
+        <span style="flex:1"></span>
+        <button class="btn btn-primary btn-sm" onclick="refreshFile(true)">🌐 从 CF 官网更新当前官方库</button>
+        <button class="btn btn-outline btn-sm" onclick="refreshFile(false)">↺ 恢复内置默认</button>
+        <button class="btn btn-outline btn-sm" onclick="refreshLocations()">🗺 更新全球机房库</button>
+      </div>
+      <div class="field">
+        <label id="editingFileLabel">当前编辑: 官方IPv4.txt</label>
+        <textarea id="fileEditor" rows="18" spellcheck="false"></textarea>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-success" onclick="saveCurrentFile()">💾 保存修改</button>
+        <span class="hint">你也可以直接用记事本打开程序同目录下的 txt 文件修改</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 页面 3：配置中心 ================= -->
+  <div id="page-settings" class="page">
+    <div class="grid-2">
+      <!-- 高级测速参数 -->
+      <div class="card">
+        <div class="card-title">⚡ 高级探测与导出参数</div>
+        <div class="grid">
+          <div class="field">
+            <label>官方抽样上限 (0=全量/24)</label>
+            <input type="number" id="sampleLimit" min="0" max="50000" value="1500">
+          </div>
+          <div class="field">
+            <label>握手评估轮次</label>
+            <input type="number" id="testRounds" min="1" max="30" value="6">
+          </div>
+          <div class="field">
+            <label>允许最大丢包率 (%)</label>
+            <input type="number" id="maxLossPct" min="0" max="100" step="1" value="20">
+          </div>
+          <div class="field">
+            <label>单 IP 测速时长 (秒)</label>
+            <input type="number" id="speedDuration" min="2" max="30" value="5">
+          </div>
+          <div class="field">
+            <label>最低均速过滤 (MB/s)</label>
+            <input type="number" id="minSpeedMbps" min="0" step="0.5" value="0">
+          </div>
+          <div class="field">
+            <label>导出 best_ip.txt 上限 (0=全部)</label>
+            <input type="number" id="exportTopN" min="0" max="500" value="20">
+          </div>
+        </div>
+        <div class="field" style="margin-top:10px;">
+          <label>Trace / SNI 探测域名</label>
+          <input type="text" id="traceHost" value="cloudflare.com">
+        </div>
+        <label class="check-row"><input type="checkbox" id="useTls" checked> 详细测试启用真实 TLS 握手 (防 TCP 通但 TLS 被墙)</label>
+        <label class="check-row"><input type="checkbox" id="autoExport" checked> 优选完成后自动保存 best_ip.txt / result.csv 到本地</label>
+      </div>
+
+      <!-- Gist 配置 -->
+      <div class="card">
+        <div class="card-title">☁ GitHub Gist 上传配置</div>
+        <label class="check-row" style="margin-bottom:10px;"><input type="checkbox" id="gistEnabled"> 一键全自动优选完成后自动上传 Gist</label>
+        <div class="field">
+          <label>GitHub Token (需勾选 gist 权限)</label>
+          <input type="password" id="gistToken" placeholder="ghp_xxxxxxxxxxxx">
+        </div>
+        <div class="field" style="margin-top:10px;">
+          <label>固定 Gist ID (留空首次自动创建并回填，填了则原地覆盖并保留历史版本)</label>
+          <input type="text" id="gistId" placeholder="可选，如 a1b2c3d4e5f6...">
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-outline btn-sm" onclick="saveSettings().then(()=>pushResults(['gist']))">测试上传当前结果到 Gist</button>
+        </div>
+      </div>
+
+      <!-- Telegram 配置 -->
+      <div class="card">
+        <div class="card-title">✈ Telegram 推送配置 (隐私隔离)</div>
+        <label class="check-row" style="margin-bottom:10px;"><input type="checkbox" id="tgEnabled"> 一键全自动优选完成后自动推送 Telegram</label>
+        <div class="field">
+          <label>Bot Token</label>
+          <input type="password" id="tgBotToken" placeholder="123456789:AAxxxxxxxx">
+        </div>
+        <div class="field" style="margin-top:10px;">
+          <label>个人私聊 ID (TG_CHAT_ID)：接收完整汇总含 Gist 链接 + 明细文件</label>
+          <input type="text" id="tgChatId" placeholder="如 123456789 (多个用逗号分隔)">
+        </div>
+        <div class="field" style="margin-top:10px;">
+          <label>频道 ID (TG_CHANNEL_ID)：仅发送 best_detail.txt 文件，不发 Gist</label>
+          <input type="text" id="tgChannelId" placeholder="如 -1001234567890 或 @channel">
+        </div>
+        <div class="field" style="margin-top:10px;">
+          <label>群组 ID (TG_GROUP_ID)：仅发送 best_detail.txt 文件，不发 Gist</label>
+          <input type="text" id="tgGroupId" placeholder="如 -1001234567890">
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-outline btn-sm" onclick="saveSettings().then(()=>pushResults(['tg']))">测试推送当前结果到 TG</button>
+        </div>
+      </div>
+
+      <!-- Cloudflare DNS 自动换绑 -->
+      <div class="card">
+        <div class="card-title">🌍 Cloudflare DNS 自动更新 (可选)</div>
+        <label class="check-row" style="margin-bottom:10px;"><input type="checkbox" id="cfDnsEnabled"> 一键全自动优选完成后自动更新域名 A/AAAA 记录</label>
+        <div class="field">
+          <label>Cloudflare API Token (Zone.DNS 编辑权限)</label>
+          <input type="password" id="cfApiToken" placeholder="CF API Token">
+        </div>
+        <div class="grid" style="margin-top:10px;">
+          <div class="field">
+            <label>Zone ID</label>
+            <input type="text" id="cfZoneId" placeholder="区域 ID">
+          </div>
+          <div class="field">
+            <label>优选域名 (完整域名)</label>
+            <input type="text" id="cfDomain" placeholder="cf.example.com">
+          </div>
+          <div class="field">
+            <label>绑定前 N 个最优 IP</label>
+            <input type="number" id="cfDnsCount" min="1" max="20" value="5">
+          </div>
+        </div>
+        <label class="check-row"><input type="checkbox" id="cfProxied"> 开启橙云代理 (优选直连 IP 域名通常必须保持关闭)</label>
+        <div class="btn-row">
+          <button class="btn btn-outline btn-sm" onclick="saveSettings().then(()=>pushResults(['dns']))">立即将当前最优 IP 写入 DNS</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="btn-row" style="margin-top:0;">
+        <button class="btn btn-primary" onclick="saveSettings()">💾 保存全部配置</button>
+        <button class="btn btn-outline" onclick="loadConfig()">↺ 重新载入配置</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+let ws = null;
+let currentFileName = '官方IPv4.txt';
+let isRunning = false;
+let isPaused = false;
+let detailRows = [];
+
+const cfgFieldIds = [
+  'sourceMode', 'subUrl', 'port', 'threads', 'sampleLimit', 'timeoutMs',
+  'testRounds', 'useTls', 'maxLossPct', 'coloFilter', 'traceHost',
+  'speedUrl', 'speedTopN', 'speedDuration', 'minSpeedMbps',
+  'autoExport', 'exportTopN',
+  'gistEnabled', 'gistToken', 'gistId',
+  'tgEnabled', 'tgBotToken', 'tgChatId', 'tgChannelId', 'tgGroupId',
+  'cfDnsEnabled', 'cfApiToken', 'cfZoneId', 'cfDomain', 'cfDnsCount', 'cfProxied'
+];
+
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.style.display = 'block';
+  clearTimeout(window.__toastTimer);
+  window.__toastTimer = setTimeout(() => { el.style.display = 'none'; }, 2400);
+}
+
+function addLog(text) {
+  const box = document.getElementById('logBox');
+  const div = document.createElement('div');
+  div.className = 'log-line';
+  const ts = new Date().toTimeString().slice(0, 8);
+  div.textContent = `[${ts}] ${text}`;
+  box.appendChild(div);
+  if (box.children.length > 300) box.removeChild(box.firstChild);
+  box.scrollTop = box.scrollHeight;
+}
+
+function switchPage(id, btn) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('page-' + id).classList.add('active');
+  if (btn) btn.classList.add('active');
+  if (id === 'files') loadFile(currentFileName);
+}
+
+function switchResultTab(tab) {
+  ['rank', 'dc', 'hits'].forEach(t => {
+    document.getElementById('res-' + t).style.display = t === tab ? 'block' : 'none';
+  });
+  document.getElementById('tabBtnRank').classList.toggle('active', tab === 'rank');
+  document.getElementById('tabBtnDC').classList.toggle('active', tab === 'dc');
+  document.getElementById('tabBtnHits').classList.toggle('active', tab === 'hits');
+}
+
+function onSourceModeChange() {
+  const m = document.getElementById('sourceMode').value;
+  document.getElementById('subUrlBox').style.display = m === 'sub_url' ? 'block' : 'none';
+  document.getElementById('pasteBox').style.display = m === 'paste' ? 'block' : 'none';
+}
+
+function readConfigFromUI() {
+  const num = (id, def) => { const v = parseFloat(document.getElementById(id).value); return isNaN(v) ? def : v; };
+  const int = (id, def) => { const v = parseInt(document.getElementById(id).value, 10); return isNaN(v) ? def : v; };
+  return {
+    sourceMode: document.getElementById('sourceMode').value,
+    subUrl: document.getElementById('subUrl').value.trim(),
+    port: int('port', 443),
+    threads: int('threads', 120),
+    sampleLimit: int('sampleLimit', 1500),
+    timeoutMs: int('timeoutMs', 800),
+    testRounds: int('testRounds', 6),
+    useTls: document.getElementById('useTls').checked,
+    maxLossPct: num('maxLossPct', 20),
+    coloFilter: document.getElementById('coloFilter').value.trim(),
+    traceHost: document.getElementById('traceHost').value.trim() || 'cloudflare.com',
+    speedUrl: document.getElementById('speedUrl').value.trim(),
+    speedTopN: int('speedTopN', 15),
+    speedDuration: int('speedDuration', 5),
+    minSpeedMbps: num('minSpeedMbps', 0),
+    autoExport: document.getElementById('autoExport').checked,
+    exportTopN: int('exportTopN', 20),
+    gistEnabled: document.getElementById('gistEnabled').checked,
+    gistToken: document.getElementById('gistToken').value.trim(),
+    gistId: document.getElementById('gistId').value.trim(),
+    tgEnabled: document.getElementById('tgEnabled').checked,
+    tgBotToken: document.getElementById('tgBotToken').value.trim(),
+    tgChatId: document.getElementById('tgChatId').value.trim(),
+    tgChannelId: document.getElementById('tgChannelId').value.trim(),
+    tgGroupId: document.getElementById('tgGroupId').value.trim(),
+    cfDnsEnabled: document.getElementById('cfDnsEnabled').checked,
+    cfApiToken: document.getElementById('cfApiToken').value.trim(),
+    cfZoneId: document.getElementById('cfZoneId').value.trim(),
+    cfDomain: document.getElementById('cfDomain').value.trim(),
+    cfDnsCount: int('cfDnsCount', 5),
+    cfProxied: document.getElementById('cfProxied').checked,
+  };
+}
+
+function applyConfigToUI(cfg) {
+  if (!cfg) return;
+  for (const id of cfgFieldIds) {
+    const el = document.getElementById(id);
+    if (!el || cfg[id] === undefined) continue;
+    if (el.type === 'checkbox') el.checked = !!cfg[id];
+    else el.value = cfg[id];
+  }
+  onSourceModeChange();
+}
+
+async function loadConfig() {
+  const res = await fetch('/api/config');
+  if (res.ok) applyConfigToUI(await res.json());
+}
+
+async function saveSettings(silent = false) {
+  const cfg = readConfigFromUI();
+  const res = await fetch('/api/config', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(cfg),
+  });
+  if (!res.ok) {
+    toast('保存配置失败: ' + await res.text());
+    return false;
+  }
+  if (!silent) toast('配置已保存到 config.json');
+  return true;
+}
+
+function connectWS() {
+  const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+  ws = new WebSocket(proto + location.host + '/ws');
+  ws.onopen = () => {
+    document.getElementById('wsDot').classList.add('ok');
+    document.getElementById('wsText').textContent = '已连接本地服务';
+  };
+  ws.onclose = () => {
+    document.getElementById('wsDot').classList.remove('ok');
+    document.getElementById('wsText').textContent = '连接断开，重连中...';
+    setTimeout(connectWS, 2000);
+  };
+  ws.onmessage = (ev) => {
+    const msg = JSON.parse(ev.data);
+    handleWS(msg.type, msg.data);
+  };
+}
+
+function updateTaskButtons(running, paused) {
+  isRunning = !!running;
+  isPaused = !!paused;
+  document.getElementById('btnAuto').disabled = isRunning;
+  document.getElementById('btnScan').disabled = isRunning;
+  document.getElementById('btnCompact').disabled = isRunning;
+  document.getElementById('btnPause').style.display = isRunning ? 'inline-flex' : 'none';
+  document.getElementById('btnStop').style.display = isRunning ? 'inline-flex' : 'none';
+  document.getElementById('btnPause').textContent = isPaused ? '▶ 继续' : '⏸ 暂停';
+}
+
+function handleWS(type, data) {
+  switch (type) {
+    case 'state_sync':
+      updateTaskButtons(data.running, data.paused);
+      if (data.locationCount) document.getElementById('locInfo').textContent = `· 机房库 ${data.locationCount}`;
+      if (data.dcSummary && data.dcSummary.length) renderDCTable(data.dcSummary);
+      if (data.detailResults && data.detailResults.length) renderDetailTable(data.detailResults);
+      break;
+    case 'config_updated':
+      applyConfigToUI(data);
+      break;
+    case 'task_state':
+      updateTaskButtons(data.running, data.paused);
+      break;
+    case 'log':
+      addLog(data);
+      break;
+    case 'error':
+      toast(data);
+      break;
+    case 'progress': {
+      const wrap = document.getElementById('progressWrap');
+      const fill = document.getElementById('progressFill');
+      wrap.style.display = 'block';
+      const pct = data.total > 0 ? Math.min(100, Math.round(data.current * 100 / data.total)) : 0;
+      fill.style.width = Math.max(pct, 8) + '%';
+      fill.textContent = `${data.stage} ${data.current}/${data.total} (${pct}%) · 命中 ${data.found}`;
+      break;
+    }
+    case 'scan_hit':
+      appendHitRow(data);
+      break;
+    case 'dc_summary':
+      renderDCTable(data);
+      break;
+    case 'detail_hit':
+      appendDetailRow(data);
+      break;
+    case 'detail_complete':
+      renderDetailTable(data || []);
+      switchResultTab('rank');
+      break;
+    case 'speed_single_result':
+      updateSingleSpeed(data);
+      break;
+  }
+}
+
+function formatAddr(ip, port) {
+  return ip.includes(':') ? `[${ip}]:${port}` : `${ip}:${port}`;
+}
+
+function copyText(text) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => toast('已复制: ' + (text.includes('\n') ? text.split('\n').length + ' 条' : text)));
+  } else {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    toast('已复制');
+  }
+}
+
+function appendHitRow(h) {
+  const tbody = document.getElementById('hitsBody');
+  const cntEl = document.getElementById('hitsCount');
+  const cur = parseInt(cntEl.textContent || '0', 10) + 1;
+  cntEl.textContent = cur;
+  if (tbody.children.length >= 500) return; // 防止初筛数千条卡死浏览器 DOM
+  const addr = formatAddr(h.ip, h.port);
+  const tr = document.createElement('tr');
+  tr.innerHTML = `<td class="ip-copy" onclick="copyText('${addr}')">${addr}</td><td><strong>${h.dataCenter}</strong></td><td>${h.region || '-'}</td><td>${h.city || '-'}</td><td>${h.latencyStr}</td>`;
+  tbody.appendChild(tr);
+}
+
+function renderDCTable(list) {
+  const tbody = document.getElementById('dcBody');
+  tbody.innerHTML = '';
+  document.getElementById('dcCount').textContent = list.length;
+  for (const dc of list) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td><strong>${dc.dataCenter}</strong></td><td>${dc.region || '-'}</td><td>${dc.city || '-'}</td><td>${dc.ipCount}</td><td>${dc.minLatency} ms</td><td><button class="btn btn-primary btn-sm" onclick="testDC('${dc.dataCenter}')">详细测试</button></td>`;
+    tbody.appendChild(tr);
+  }
+}
+
+function appendDetailRow(r) {
+  detailRows.push(r);
+  document.getElementById('rankCount').textContent = detailRows.length;
+}
+
+function renderDetailTable(list) {
+  detailRows = list || [];
+  document.getElementById('rankCount').textContent = detailRows.length;
+  const tbody = document.getElementById('rankBody');
+  tbody.innerHTML = '';
+  detailRows.forEach((r, idx) => {
+    const addr = formatAddr(r.ip, r.port);
+    const idKey = btoa(addr).replace(/=/g, '');
+    const lossCls = r.lossRate === 0 ? 'loss-0' : 'loss-warn';
+    const spdCls = r.avgSpeed > 0 ? 'speed-hi' : '';
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${idx + 1}</td>
+      <td class="ip-copy" onclick="copyText('${addr}')">${addr}</td>
+      <td><strong>${r.dataCenter || '-'}</strong></td>
+      <td>${r.city || r.country || '-'}</td>
+      <td class="${lossCls}">${r.lossRate.toFixed(1)}%</td>
+      <td>${r.avgMs.toFixed(1)} ms</td>
+      <td>${r.jitterMs.toFixed(1)} ms</td>
+      <td id="spd-${idKey}" class="${spdCls}">${r.speedText || '未测速'}</td>
+      <td><button class="btn btn-outline btn-sm" onclick="singleSpeed('${r.ip}', ${r.port})">测速</button></td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+function updateSingleSpeed(d) {
+  const addr = formatAddr(d.ip, d.port);
+  const idKey = btoa(addr).replace(/=/g, '');
+  const cell = document.getElementById('spd-' + idKey);
+  if (cell) {
+    cell.textContent = d.speedText;
+    if (d.avgSpeed > 0) cell.className = 'speed-hi';
+  }
+  for (const r of detailRows) {
+    if (r.ip === d.ip && r.port === d.port) {
+      r.avgSpeed = d.avgSpeed;
+      r.peakSpeed = d.peakSpeed;
+      r.speedText = d.speedText;
+    }
+  }
+}
+
+function clearTablesForNewScan() {
+  document.getElementById('hitsBody').innerHTML = '';
+  document.getElementById('hitsCount').textContent = '0';
+  document.getElementById('dcBody').innerHTML = '';
+  document.getElementById('dcCount').textContent = '0';
+  document.getElementById('rankBody').innerHTML = '';
+  document.getElementById('rankCount').textContent = '0';
+  detailRows = [];
+}
+
+async function startAutoOptimize() {
+  if (!(await saveSettings(true))) return;
+  clearTablesForNewScan();
+  ws.send(JSON.stringify({ type: 'auto_optimize', data: { pasteText: document.getElementById('pasteText').value } }));
+}
+
+async function startScanOnly() {
+  if (!(await saveSettings(true))) return;
+  clearTablesForNewScan();
+  switchResultTab('dc');
+  ws.send(JSON.stringify({ type: 'start_scan', data: { pasteText: document.getElementById('pasteText').value } }));
+}
+
+async function testDC(dc) {
+  await saveSettings(true);
+  detailRows = [];
+  document.getElementById('rankBody').innerHTML = '';
+  document.getElementById('rankCount').textContent = '0';
+  switchResultTab('rank');
+  ws.send(JSON.stringify({ type: 'start_detail_test', data: { dc } }));
+}
+
+function singleSpeed(ip, port) {
+  saveSettings(true).then(() => {
+    ws.send(JSON.stringify({ type: 'start_speed_test', data: { ip, port } }));
+  });
+}
+
+function batchSpeed() {
+  saveSettings(true).then(() => {
+    const topN = parseInt(document.getElementById('speedTopN').value, 10) || 15;
+    ws.send(JSON.stringify({ type: 'batch_speed_test', data: { topN } }));
+  });
+}
+
+function togglePause() {
+  ws.send(JSON.stringify({ type: isPaused ? 'resume_task' : 'pause_task' }));
+}
+
+function stopTask() {
+  ws.send(JSON.stringify({ type: 'stop_task' }));
+}
+
+function compactIPv4() {
+  if (!confirm('将按当前选择的端口对 官方IPv4.txt 中全部 /24 子网逐一抽样探测，并覆盖精简原文件（可随时恢复默认）。确定继续吗？')) return;
+  saveSettings(true).then(() => {
+    ws.send(JSON.stringify({ type: 'compact_ipv4' }));
+  });
+}
+
+function copyTopIPs(n) {
+  if (!detailRows.length) { toast('暂无结果可复制'); return; }
+  const lines = detailRows.slice(0, n).map(r => formatAddr(r.ip, r.port));
+  copyText(lines.join('\n'));
+}
+
+function pushResults(targets) {
+  if (!detailRows.length) { toast('暂无结果，请先运行测试'); return; }
+  ws.send(JSON.stringify({ type: 'push_results', data: { targets } }));
+}
+
+async function loadFile(name) {
+  currentFileName = name;
+  document.getElementById('editingFileLabel').textContent = '当前编辑: ' + name;
+  const res = await fetch('/api/files?name=' + encodeURIComponent(name));
+  if (!res.ok) { toast('加载失败'); return; }
+  const d = await res.json();
+  document.getElementById('fileEditor').value = d.content || '';
+}
+
+async function saveCurrentFile() {
+  const content = document.getElementById('fileEditor').value;
+  const res = await fetch('/api/files', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: currentFileName, content }),
+  });
+  if (res.ok) toast('已保存 ' + currentFileName);
+  else toast('保存失败: ' + await res.text());
+}
+
+async function refreshFile(fromRemote) {
+  if (currentFileName === '自定义IP.txt') {
+    toast('自定义IP.txt 请直接手动编辑或从订阅导入');
+    return;
+  }
+  toast(fromRemote ? '正在从 Cloudflare 官网拉取...' : '正在恢复内置默认...');
+  const res = await fetch('/api/files/refresh', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: currentFileName, fromRemote }),
+  });
+  if (!res.ok) { toast('更新失败: ' + await res.text()); return; }
+  const d = await res.json();
+  document.getElementById('fileEditor').value = d.content || '';
+  toast('已更新 ' + currentFileName);
+}
+
+async function refreshLocations() {
+  toast('正在在线更新全球机房库...');
+  const res = await fetch('/api/files/refresh', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'locations.json', fromRemote: true }),
+  });
+  if (!res.ok) { toast('更新失败: ' + await res.text()); return; }
+  const d = await res.json();
+  document.getElementById('locInfo').textContent = `· 机房库 ${d.count}`;
+  toast('已更新机房库: ' + d.count + ' 个');
+}
+
+loadConfig();
+connectWS();
+</script>
+</body>
+</html>

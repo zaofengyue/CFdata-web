@@ -1,0 +1,16 @@
+# Binaries & archives
+*.exe
+dist/
+cfdata-web
+cfdata-web-*
+
+# Local runtime config & exports
+config.json
+best_ip.txt
+best_detail.txt
+result.csv
+*.log
+*.tmp
+
+# Reference archive (local only)
+参考/
