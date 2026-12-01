@@ -6,8 +6,6 @@
 
 1. 前往 [**Releases 最新版本**](https://github.com/zaofengyue/CFdata-web/releases/latest)，下载 `cfdata-web-windows-amd64.zip` 并解压。
 2. 直接双击运行 `cfdata-web.exe`：
-   - 程序以**无黑框系统托盘模式**运行，默认仅监听本机回环 `127.0.0.1:8080`（端口被占用时自动顺延至 `8099`）并自动打开系统默认浏览器。
-   - 右下角系统托盘图标支持**左键双击**重新打开 Web 控制台，右键菜单支持**打开控制台**、**打开数据目录**或**退出 CFdata-web**。
    - 压缩包内置的 `data/` 目录（也是默认数据目录，可通过 `-data-dir` 修改）包含以下可随时修改的数据文件，后续运行生成的 `config.json` 与导出文件也会保存在此目录中（根目录只保留 `cfdata-web.exe`）：
      - `官方IPv4.txt`
      - `官方IPv6.txt`
