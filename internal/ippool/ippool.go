@@ -176,6 +176,11 @@ func RefreshLocationsOnline(ctx context.Context, dir string) (int, error) {
 	if err := json.Unmarshal(raw, &list); err != nil || len(list) == 0 {
 		return 0, fmt.Errorf("解析 locations.json 失败")
 	}
+	if dir != "" && dir != "." {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			return 0, err
+		}
+	}
 	if err := os.WriteFile(filepath.Join(dir, FileLocations), raw, 0644); err != nil {
 		return 0, err
 	}
@@ -339,6 +344,9 @@ func ExpandAllV4Slash24s(content string) []string {
 		line := strings.TrimSpace(scanner.Text())
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
+		}
+		if idx := strings.Index(line, "#"); idx > 0 {
+			line = strings.TrimSpace(line[:idx])
 		}
 		pfx, err := netip.ParsePrefix(line)
 		if err != nil || !pfx.Addr().Is4() {

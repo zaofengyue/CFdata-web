@@ -4,6 +4,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"cfdata/internal/probe"
 )
@@ -48,5 +49,16 @@ func TestExportResults(t *testing.T) {
 		if _, err := os.Stat(p); err != nil {
 			t.Fatalf("expected exported file %s to exist: %v", p, err)
 		}
+	}
+}
+
+func TestTruncateStrUTF8(t *testing.T) {
+	s := "连接超时：无法握手到目标节点"
+	got := truncateStr(s, 5)
+	if !utf8.ValidString(got) {
+		t.Fatalf("expected valid UTF-8, got %q", got)
+	}
+	if got != "连接超时：..." {
+		t.Fatalf("unexpected truncated string: %q", got)
 	}
 }

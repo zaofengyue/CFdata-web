@@ -59,7 +59,8 @@ func Measure(ctx context.Context, ip string, port int, rawSpeedURL string, durat
 		DialContext: func(dCtx context.Context, network, _ string) (net.Conn, error) {
 			return dialer.DialContext(dCtx, network, targetAddr)
 		},
-		TLSHandshakeTimeout: 4 * time.Second,
+		TLSHandshakeTimeout:   4 * time.Second,
+		ResponseHeaderTimeout: 5 * time.Second,
 		TLSClientConfig: &tls.Config{
 			ServerName:         hostname,
 			InsecureSkipVerify: true,
@@ -68,8 +69,8 @@ func Measure(ctx context.Context, ip string, port int, rawSpeedURL string, durat
 	}
 	defer transport.CloseIdleConnections()
 
-	totalTimeout := time.Duration(durationSec)*time.Second + 5*time.Second
-	reqCtx, cancel := context.WithTimeout(ctx, totalTimeout)
+	// 先保留足够的总上下文时间用于建连与响应头，拿到响应体后再用 durationSec 精确截止读取
+	reqCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
 	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, uStr, nil)
@@ -89,6 +90,10 @@ func Measure(ctx context.Context, ip string, port int, rawSpeedURL string, durat
 		return Result{Err: fmt.Errorf("HTTP %d", resp.StatusCode)}
 	}
 
+	maxRun := time.Duration(durationSec) * time.Second
+	stopTimer := time.AfterFunc(maxRun, cancel)
+	defer stopTimer.Stop()
+
 	buf := make([]byte, 32*1024)
 	start := time.Now()
 	warmStart := start
@@ -100,7 +105,6 @@ func Measure(ctx context.Context, ip string, port int, rawSpeedURL string, durat
 	var tickBytes int64
 	peakMBps := 0.0
 
-	maxRun := time.Duration(durationSec) * time.Second
 	for {
 		now := time.Now()
 		if now.Sub(start) >= maxRun || ctx.Err() != nil {

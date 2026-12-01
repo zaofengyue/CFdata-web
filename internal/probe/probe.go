@@ -184,6 +184,7 @@ func Stage1Scan(
 		}()
 	}
 
+dispatchLoop:
 	for _, t := range targets {
 		if ctx.Err() != nil {
 			break
@@ -194,6 +195,7 @@ func Stage1Scan(
 		select {
 		case taskCh <- t:
 		case <-ctx.Done():
+			break dispatchLoop
 		}
 	}
 	close(taskCh)
@@ -217,6 +219,9 @@ func probeTrace(
 	dialer := &net.Dialer{Timeout: timeout}
 	isTLS := IsTLSPort(port)
 
+	dialCtx, dialCancel := context.WithTimeout(ctx, timeout)
+	defer dialCancel()
+
 	var conn net.Conn
 	var err error
 	start := time.Now()
@@ -230,9 +235,9 @@ func probeTrace(
 				NextProtos:         []string{"http/1.1"},
 			},
 		}
-		conn, err = tlsDialer.DialContext(ctx, "tcp", addr)
+		conn, err = tlsDialer.DialContext(dialCtx, "tcp", addr)
 	} else {
-		conn, err = dialer.DialContext(ctx, "tcp", addr)
+		conn, err = dialer.DialContext(dialCtx, "tcp", addr)
 	}
 	if err != nil {
 		return ScanHit{}, false
@@ -256,10 +261,7 @@ func probeTrace(
 	if err != nil {
 		return ScanHit{}, false
 	}
-	defer func() {
-		_ = conn.Close()
-		_ = httpResp.Body.Close()
-	}()
+	defer httpResp.Body.Close()
 
 	bodyBytes, _ := io.ReadAll(io.LimitReader(httpResp.Body, 2048))
 	cfRay := strings.TrimSpace(httpResp.Header.Get("CF-RAY"))
@@ -351,6 +353,7 @@ func DetailedTest(
 	useTLS bool,
 	traceHost string,
 	threads int,
+	pauseCtrl *PauseController,
 	onProgress func(done, total int),
 	onResult func(res DetailResult),
 ) []DetailResult {
@@ -386,6 +389,9 @@ func DetailedTest(
 				if ctx.Err() != nil {
 					continue
 				}
+				if pauseCtrl != nil && !pauseCtrl.WaitIfPaused(ctx) {
+					continue
+				}
 				res, ok := testSingleNode(ctx, item, rounds, timeout, maxLossPct, useTLS, traceHost)
 				if ok {
 					mu.Lock()
@@ -403,13 +409,18 @@ func DetailedTest(
 		}()
 	}
 
+dispatchLoop:
 	for _, c := range candidates {
 		if ctx.Err() != nil {
+			break
+		}
+		if pauseCtrl != nil && !pauseCtrl.WaitIfPaused(ctx) {
 			break
 		}
 		select {
 		case taskCh <- c:
 		case <-ctx.Done():
+			break dispatchLoop
 		}
 	}
 	close(taskCh)
@@ -446,6 +457,7 @@ func testSingleNode(
 			break
 		}
 		t0 := time.Now()
+		dialCtx, dialCancel := context.WithTimeout(ctx, timeout)
 		var conn net.Conn
 		var err error
 		if doTLS {
@@ -456,10 +468,11 @@ func testSingleNode(
 					ServerName:         traceHost,
 				},
 			}
-			conn, err = tlsDialer.DialContext(ctx, "tcp", addr)
+			conn, err = tlsDialer.DialContext(dialCtx, "tcp", addr)
 		} else {
-			conn, err = dialer.DialContext(ctx, "tcp", addr)
+			conn, err = dialer.DialContext(dialCtx, "tcp", addr)
 		}
+		dialCancel()
 		if err != nil {
 			continue
 		}

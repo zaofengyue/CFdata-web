@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"math/rand"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -71,13 +72,38 @@ func New(webFS embed.FS, dataDir string, cfgMgr *config.Manager) *Server {
 		dataDir: dataDir,
 		cfgMgr:  cfgMgr,
 		upgrader: websocket.Upgrader{
-			CheckOrigin: func(r *http.Request) bool { return true },
+			CheckOrigin: checkSameOrigin,
 		},
 		clients:   make(map[*wsClient]bool),
 		pauseCtrl: probe.NewPauseController(),
 	}
 	s.locations = ippool.LoadLocations(dataDir)
 	return s
+}
+
+func checkSameOrigin(r *http.Request) bool {
+	origin := strings.TrimSpace(r.Header.Get("Origin"))
+	if origin == "" {
+		return true
+	}
+	u, err := url.Parse(origin)
+	if err != nil {
+		return false
+	}
+	return strings.EqualFold(u.Host, r.Host)
+}
+
+func requireSafeJSONPost(w http.ResponseWriter, r *http.Request) bool {
+	if !checkSameOrigin(r) {
+		http.Error(w, "forbidden cross-origin request", http.StatusForbidden)
+		return false
+	}
+	ct := strings.ToLower(r.Header.Get("Content-Type"))
+	if !strings.Contains(ct, "application/json") {
+		http.Error(w, "Content-Type must be application/json", http.StatusUnsupportedMediaType)
+		return false
+	}
+	return true
 }
 
 func (s *Server) Handler() http.Handler {
@@ -112,6 +138,9 @@ func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) {
 	case http.MethodGet:
 		_ = json.NewEncoder(w).Encode(s.cfgMgr.Get())
 	case http.MethodPost:
+		if !requireSafeJSONPost(w, r) {
+			return
+		}
 		var next config.AppConfig
 		if err := json.NewDecoder(r.Body).Decode(&next); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
@@ -139,6 +168,9 @@ func (s *Server) handleFiles(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = json.NewEncoder(w).Encode(map[string]string{"name": name, "content": content})
 	case http.MethodPost:
+		if !requireSafeJSONPost(w, r) {
+			return
+		}
 		var body struct {
 			Name    string `json:"name"`
 			Content string `json:"content"`
@@ -161,6 +193,9 @@ func (s *Server) handleFiles(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleRefreshFile(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if !requireSafeJSONPost(w, r) {
 		return
 	}
 	var body struct {
@@ -215,16 +250,27 @@ func (s *Server) handleExportDownload(w http.ResponseWriter, r *http.Request) {
 	details := append([]probe.DetailResult(nil), s.detailResults...)
 	s.resMu.RUnlock()
 
+	var data []byte
 	if len(details) > 0 {
-		_, _ = notify.ExportResults(s.dataDir, details, s.cfgMgr.Get().ExportTopN)
+		bestIP, detailTxt, csvBytes, _ := notify.BuildExportData(details, s.cfgMgr.Get().ExportTopN)
+		switch allowed {
+		case "best_ip.txt":
+			data = []byte(bestIP)
+		case "best_detail.txt":
+			data = []byte(detailTxt)
+		case "result.csv":
+			data = csvBytes
+		}
+	} else {
+		fullPath := filepath.Join(s.dataDir, allowed)
+		var err error
+		data, err = os.ReadFile(fullPath)
+		if err != nil {
+			http.Error(w, "暂无可导出文件，请先完成优选测试", http.StatusNotFound)
+			return
+		}
 	}
 
-	fullPath := filepath.Join(s.dataDir, allowed)
-	data, err := os.ReadFile(fullPath)
-	if err != nil {
-		http.Error(w, "暂无可导出文件，请先完成优选测试", http.StatusNotFound)
-		return
-	}
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, allowed))
 	if strings.HasSuffix(allowed, ".csv") {
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
@@ -302,7 +348,9 @@ func (s *Server) broadcast(msgType string, data any) {
 	s.clientsMu.RUnlock()
 
 	for _, c := range list {
-		_ = c.send(msgType, data)
+		if err := c.send(msgType, data); err != nil {
+			_ = c.conn.Close()
+		}
 	}
 }
 
@@ -360,11 +408,11 @@ func (s *Server) dispatchWS(msgType string, raw json.RawMessage) {
 		s.taskMu.Lock()
 		cancel := s.taskCancel
 		s.taskMu.Unlock()
-		s.pauseCtrl.Resume()
 		if cancel != nil {
 			cancel()
 			s.broadcastLog("正在停止当前任务...")
 		}
+		s.pauseCtrl.Resume()
 
 	case "auto_optimize":
 		var p struct {
@@ -554,7 +602,7 @@ func (s *Server) runDetailStage(selectedDC string) {
 	}
 	s.broadcastLog(fmt.Sprintf("Stage 2 开始 [%s]: 测试 %d 个节点 × %d 轮 (TLS=%v)", label, len(cands), cfg.TestRounds, cfg.UseTLS))
 	results := probe.DetailedTest(
-		ctx, cands, cfg.TestRounds, cfg.TimeoutMS, cfg.MaxLossPct, cfg.UseTLS, cfg.TraceHost, 40,
+		ctx, cands, cfg.TestRounds, cfg.TimeoutMS, cfg.MaxLossPct, cfg.UseTLS, cfg.TraceHost, 40, s.pauseCtrl,
 		func(done, total int) {
 			s.broadcast("progress", map[string]any{"stage": "握手评估", "current": done, "total": total, "found": len(cands)})
 		},
@@ -661,6 +709,9 @@ func (s *Server) doBatchSpeed(ctx context.Context, topN int) {
 		if ctx.Err() != nil {
 			break
 		}
+		if s.pauseCtrl != nil && !s.pauseCtrl.WaitIfPaused(ctx) {
+			break
+		}
 		item := list[i]
 		s.broadcast("progress", map[string]any{"stage": "带宽测速", "current": i + 1, "total": topN, "found": i})
 		res := speed.Measure(ctx, item.IP, item.Port, cfg.SpeedURL, cfg.SpeedDuration)
@@ -683,13 +734,16 @@ func (s *Server) doBatchSpeed(ctx context.Context, topN int) {
 		})
 	}
 
-	// 若设了最低速度阈值，过滤掉未测或低于阈值的 (仅针对已测速项或满足阈值项)
+	// 若设了最低速度阈值，仅保留已测且达到阈值的节点
 	var finalSorted []probe.DetailResult
 	for _, r := range list {
-		if cfg.MinSpeedMBps > 0 && r.AvgSpeed > 0 && r.AvgSpeed < cfg.MinSpeedMBps {
+		if cfg.MinSpeedMBps > 0 && r.AvgSpeed < cfg.MinSpeedMBps {
 			continue
 		}
 		finalSorted = append(finalSorted, r)
+	}
+	if len(finalSorted) == 0 && cfg.MinSpeedMBps > 0 {
+		s.broadcastLog(fmt.Sprintf("没有节点达到最低均速阈值 (%.2f MB/s)", cfg.MinSpeedMBps))
 	}
 	sort.Slice(finalSorted, func(i, j int) bool {
 		if finalSorted[i].AvgSpeed != finalSorted[j].AvgSpeed {
@@ -778,7 +832,7 @@ func (s *Server) runAutoOptimize(pasteText string) {
 	s.broadcastLog(fmt.Sprintf("Stage 2: 抽取延迟最低前 %d 个节点进行 %d 轮握手测试...", len(stage2Input), cfg.TestRounds))
 
 	details := probe.DetailedTest(
-		ctx, stage2Input, cfg.TestRounds, cfg.TimeoutMS, cfg.MaxLossPct, cfg.UseTLS, cfg.TraceHost, 40,
+		ctx, stage2Input, cfg.TestRounds, cfg.TimeoutMS, cfg.MaxLossPct, cfg.UseTLS, cfg.TraceHost, 40, s.pauseCtrl,
 		func(done, total int) {
 			s.broadcast("progress", map[string]any{"stage": "2/3 握手测试", "current": done, "total": total, "found": len(stage2Input)})
 		},
@@ -842,15 +896,17 @@ func (s *Server) runCompactIPv4() {
 	}
 
 	s.broadcastLog(fmt.Sprintf("开始精简 IPv4 子网: 共 %d 个 /24 子网，按端口 %d 探测...", len(subnets), cfg.Port))
-	rng := rand.New(rand.NewSource(time.Now().UnixNano()))
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	var valid []string
-	var done int64
+	var done, foundCnt int64
 	sem := make(chan struct{}, 150)
 
 	for _, sub := range subnets {
 		if ctx.Err() != nil {
+			break
+		}
+		if s.pauseCtrl != nil && !s.pauseCtrl.WaitIfPaused(ctx) {
 			break
 		}
 		wg.Add(1)
@@ -858,19 +914,23 @@ func (s *Server) runCompactIPv4() {
 		go func(cidr string) {
 			defer wg.Done()
 			defer func() { <-sem }()
+			if ctx.Err() != nil {
+				return
+			}
 			base := strings.TrimSuffix(cidr, "/24")
 			parts := strings.Split(base, ".")
 			if len(parts) == 4 {
-				ip := fmt.Sprintf("%s.%s.%s.%d", parts[0], parts[1], parts[2], 1+rng.Intn(254))
+				ip := fmt.Sprintf("%s.%s.%s.%d", parts[0], parts[1], parts[2], 1+rand.Intn(254))
 				if probe.QuickProbeSubnet(ctx, ip, cfg.Port, 1200*time.Millisecond) {
 					mu.Lock()
 					valid = append(valid, cidr)
 					mu.Unlock()
+					atomic.AddInt64(&foundCnt, 1)
 				}
 			}
 			d := int(atomic.AddInt64(&done, 1))
 			if d%50 == 0 || d == len(subnets) {
-				s.broadcast("progress", map[string]any{"stage": "精简IPv4", "current": d, "total": len(subnets), "found": len(valid)})
+				s.broadcast("progress", map[string]any{"stage": "精简IPv4", "current": d, "total": len(subnets), "found": int(atomic.LoadInt64(&foundCnt))})
 			}
 		}(sub)
 	}

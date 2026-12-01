@@ -4,7 +4,7 @@
 
 ## 快速使用（Windows）
 
-1. 前往 [**Releases 最新版本**](https://github.com/zaofengyue/CFdata-web/releases/latest)（当前为 [`v2.0.2`](https://github.com/zaofengyue/CFdata-web/releases/tag/v2.0.2)），下载 `cfdata-web-windows-amd64.zip` 并解压。
+1. 前往 [**Releases 最新版本**](https://github.com/zaofengyue/CFdata-web/releases/latest)（当前为 [`v2.0.3`](https://github.com/zaofengyue/CFdata-web/releases/tag/v2.0.3)），下载 `cfdata-web-windows-amd64.zip` 并解压。
 2. 直接双击运行 `cfdata-web.exe`：
    - 程序以**无黑框系统托盘模式**运行，默认仅监听本机回环 `127.0.0.1:8080`（端口被占用时自动顺延至 `8099`）并自动打开系统默认浏览器。
    - 右下角系统托盘图标支持**左键双击**重新打开 Web 控制台，右键菜单支持**打开控制台**、**打开数据目录**或**退出 CFdata-web**。
@@ -26,7 +26,7 @@
 1. **三阶段 & 一键全自动优选**：
    - **一键全自动**：自动串联 `Stage 1 初筛过滤 -> Stage 2 多轮握手延迟/抖动/丢包 -> Stage 3 串行独占下载测速 -> 本地导出 & 远程推送`。
    - **Stage 1（初筛扫描）**：支持 `官方IPv4.txt`、`官方IPv6.txt`、`自定义IP.txt`、远程订阅 URL（如 `revscan` 产出的 Gist Raw 链接）及文本粘贴五种数据源；按配置端口执行 TLS/HTTP + `/cdn-cgi/trace` 探测，识别机场码 `colo`、地区与延迟，支持指定机房过滤（如 `HKG,NRT,SJC`）。
-   - **Stage 2（多轮精准测试）**：对选中机房或初筛优胜节点执行多轮握手（可选真实 TLS 握手）与 Trace 验证，计算平均/最小/最大延迟、抖动（Jitter）与丢包率（Loss%）。
+   - **Stage 2（多轮精准测试）**：对选中机房或初筛优胜节点执行多轮握手（可选真实 TLS 握手）测试，计算平均/最小/最大延迟、抖动（Jitter）与丢包率（Loss%）。
    - **Stage 3（持续下载测速）**：按 `speedTopN` 依次单节点独占下载测速，自动跳过前 0.5 秒慢启动阶段，记录**持续平均速率（MB/s）**与**峰值速率（MB/s）**。
 2. **本地 IP 库管理（WebUI + 本地文件双向同步）**：
    - 可直接在 WebUI 编辑 `官方IPv4.txt`、`官方IPv6.txt`、`自定义IP.txt`，也可一键在线同步 Cloudflare 官方最新 CIDR 与 `locations.json`（在线拉取失败时自动保留/回退本地数据），并支持对 IPv4 `/24` 子网执行测活精简。

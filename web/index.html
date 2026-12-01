@@ -255,7 +255,7 @@
 
       <div class="field" style="margin-top:12px;">
         <label>下载测速 URL (用于评估真实带宽，可填官方测速或自建 Worker/域名文件)</label>
-        <input type="text" id="speedUrl" value="https://speed.cloudflare.com/__down?bytes=20000000">
+        <input type="text" id="speedUrl" value="https://speed.cloudflare.com/__down?bytes=100000000">
       </div>
 
       <div class="btn-row">
@@ -368,9 +368,9 @@
         <span>📁 本地 IP 库直接编辑 (与 data 目录 txt 实时同步)</span>
       </div>
       <div class="btn-row" style="margin-top:0; margin-bottom:12px;">
-        <button class="btn btn-outline" onclick="loadFile('官方IPv4.txt')">📄 官方IPv4.txt</button>
-        <button class="btn btn-outline" onclick="loadFile('官方IPv6.txt')">📄 官方IPv6.txt</button>
-        <button class="btn btn-outline" onclick="loadFile('自定义IP.txt')">📄 自定义IP.txt</button>
+        <button class="btn btn-outline file-tab-btn" data-file="官方IPv4.txt" onclick="loadFile('官方IPv4.txt')">📄 官方IPv4.txt</button>
+        <button class="btn btn-outline file-tab-btn" data-file="官方IPv6.txt" onclick="loadFile('官方IPv6.txt')">📄 官方IPv6.txt</button>
+        <button class="btn btn-outline file-tab-btn" data-file="自定义IP.txt" onclick="loadFile('自定义IP.txt')">📄 自定义IP.txt</button>
         <span style="flex:1"></span>
         <button class="btn btn-primary btn-sm" onclick="refreshFile(true)">🌐 从 CF 官网更新当前官方库</button>
         <button class="btn btn-outline btn-sm" onclick="refreshFile(false)">↺ 恢复内置默认</button>
@@ -444,7 +444,7 @@
           </div>
         </div>
         <div class="btn-row" style="margin-top:10px;">
-          <button class="btn btn-outline btn-sm" onclick="saveSettings().then(()=>pushResults(['gist']))">测试上传当前结果到 Gist</button>
+          <button class="btn btn-outline btn-sm" onclick="saveAndPush(['gist'])">测试上传当前结果到 Gist</button>
         </div>
 
         <div class="section-divider" style="flex:1; display:flex; flex-direction:column;">
@@ -470,7 +470,7 @@
           </div>
           <div class="card-foot">
             <div class="btn-row" style="margin-top:0;">
-              <button class="btn btn-outline btn-sm" onclick="saveSettings().then(()=>pushResults(['tg']))">测试推送当前结果到 TG</button>
+              <button class="btn btn-outline btn-sm" onclick="saveAndPush(['tg'])">测试推送当前结果到 TG</button>
             </div>
           </div>
         </div>
@@ -501,7 +501,7 @@
         <label class="check-row" style="margin-top:10px;"><input type="checkbox" id="cfProxied"> 开启橙云代理 (优选直连 IP 域名通常必须保持关闭)</label>
         <div class="card-foot">
           <div class="btn-row" style="margin-top:0;">
-            <button class="btn btn-outline btn-sm" onclick="saveSettings().then(()=>pushResults(['dns']))">立即将当前最优 IP 写入 DNS</button>
+            <button class="btn btn-outline btn-sm" onclick="saveAndPush(['dns'])">立即将当前最优 IP 写入 DNS</button>
           </div>
         </div>
       </div>
@@ -679,6 +679,7 @@ function handleWS(type, data) {
   switch (type) {
     case 'state_sync':
       updateTaskButtons(data.running, data.paused);
+      if (data.hitsCount !== undefined) document.getElementById('hitsCount').textContent = data.hitsCount;
       if (data.locationCount) document.getElementById('locInfo').textContent = `· 机房库 ${data.locationCount}`;
       if (data.dcSummary && data.dcSummary.length) renderDCTable(data.dcSummary);
       if (data.detailResults && data.detailResults.length) renderDetailTable(data.detailResults);
@@ -727,18 +728,48 @@ function formatAddr(ip, port) {
   return ip.includes(':') ? `[${ip}]:${port}` : `${ip}:${port}`;
 }
 
+function sendWS(type, data) {
+  if (!ws || ws.readyState !== WebSocket.OPEN) {
+    toast('本地服务尚未连接，请稍候重试');
+    return false;
+  }
+  ws.send(JSON.stringify(data !== undefined ? { type, data } : { type }));
+  return true;
+}
+
+function fallbackCopyText(text) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  document.body.appendChild(ta);
+  ta.select();
+  document.execCommand('copy');
+  document.body.removeChild(ta);
+  toast('已复制: ' + (text.includes('\n') ? text.split('\n').length + ' 条' : text));
+}
+
 function copyText(text) {
   if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(text).then(() => toast('已复制: ' + (text.includes('\n') ? text.split('\n').length + ' 条' : text)));
+    navigator.clipboard.writeText(text)
+      .then(() => toast('已复制: ' + (text.includes('\n') ? text.split('\n').length + ' 条' : text)))
+      .catch(() => fallbackCopyText(text));
   } else {
-    const ta = document.createElement('textarea');
-    ta.value = text;
-    document.body.appendChild(ta);
-    ta.select();
-    document.execCommand('copy');
-    document.body.removeChild(ta);
-    toast('已复制');
+    fallbackCopyText(text);
   }
+}
+
+function makeCell(text, cls) {
+  const td = document.createElement('td');
+  if (cls) td.className = cls;
+  td.textContent = text;
+  return td;
+}
+
+function makeStrongCell(text) {
+  const td = document.createElement('td');
+  const strong = document.createElement('strong');
+  strong.textContent = text;
+  td.appendChild(strong);
+  return td;
 }
 
 function appendHitRow(h) {
@@ -749,7 +780,14 @@ function appendHitRow(h) {
   if (tbody.children.length >= 500) return; // 防止初筛数千条卡死浏览器 DOM
   const addr = formatAddr(h.ip, h.port);
   const tr = document.createElement('tr');
-  tr.innerHTML = `<td class="ip-copy" onclick="copyText('${addr}')">${addr}</td><td><strong>${h.dataCenter}</strong></td><td>${h.region || '-'}</td><td>${h.city || '-'}</td><td>${h.latencyStr}</td>`;
+
+  const tdAddr = makeCell(addr, 'ip-copy');
+  tdAddr.addEventListener('click', () => copyText(addr));
+  tr.appendChild(tdAddr);
+  tr.appendChild(makeStrongCell(h.dataCenter || '-'));
+  tr.appendChild(makeCell(h.region || '-'));
+  tr.appendChild(makeCell(h.city || '-'));
+  tr.appendChild(makeCell(h.latencyStr || '-'));
   tbody.appendChild(tr);
 }
 
@@ -759,7 +797,19 @@ function renderDCTable(list) {
   document.getElementById('dcCount').textContent = list.length;
   for (const dc of list) {
     const tr = document.createElement('tr');
-    tr.innerHTML = `<td><strong>${dc.dataCenter}</strong></td><td>${dc.region || '-'}</td><td>${dc.city || '-'}</td><td>${dc.ipCount}</td><td>${dc.minLatency} ms</td><td><button class="btn btn-primary btn-sm" onclick="testDC('${dc.dataCenter}')">详细测试</button></td>`;
+    tr.appendChild(makeStrongCell(dc.dataCenter || '-'));
+    tr.appendChild(makeCell(dc.region || '-'));
+    tr.appendChild(makeCell(dc.city || '-'));
+    tr.appendChild(makeCell(String(dc.ipCount)));
+    tr.appendChild(makeCell(`${dc.minLatency} ms`));
+
+    const tdOp = document.createElement('td');
+    const btn = document.createElement('button');
+    btn.className = 'btn btn-primary btn-sm';
+    btn.textContent = '详细测试';
+    btn.addEventListener('click', () => testDC(dc.dataCenter || ''));
+    tdOp.appendChild(btn);
+    tr.appendChild(tdOp);
     tbody.appendChild(tr);
   }
 }
@@ -776,28 +826,40 @@ function renderDetailTable(list) {
   tbody.innerHTML = '';
   detailRows.forEach((r, idx) => {
     const addr = formatAddr(r.ip, r.port);
-    const idKey = btoa(addr).replace(/=/g, '');
+    const idKey = btoa(addr).replace(/[=+/]/g, '');
     const lossCls = r.lossRate === 0 ? 'loss-0' : 'loss-warn';
     const spdCls = r.avgSpeed > 0 ? 'speed-hi' : '';
     const tr = document.createElement('tr');
-    tr.innerHTML = `
-      <td>${idx + 1}</td>
-      <td class="ip-copy" onclick="copyText('${addr}')">${addr}</td>
-      <td><strong>${r.dataCenter || '-'}</strong></td>
-      <td>${r.city || r.country || '-'}</td>
-      <td class="${lossCls}">${r.lossRate.toFixed(1)}%</td>
-      <td>${r.avgMs.toFixed(1)} ms</td>
-      <td>${r.jitterMs.toFixed(1)} ms</td>
-      <td id="spd-${idKey}" class="${spdCls}">${r.speedText || '未测速'}</td>
-      <td><button class="btn btn-outline btn-sm" onclick="singleSpeed('${r.ip}', ${r.port})">测速</button></td>
-    `;
+
+    tr.appendChild(makeCell(String(idx + 1)));
+    const tdAddr = makeCell(addr, 'ip-copy');
+    tdAddr.addEventListener('click', () => copyText(addr));
+    tr.appendChild(tdAddr);
+    tr.appendChild(makeStrongCell(r.dataCenter || '-'));
+    tr.appendChild(makeCell(r.city || r.country || '-'));
+    tr.appendChild(makeCell(`${r.lossRate.toFixed(1)}%`, lossCls));
+    tr.appendChild(makeCell(`${r.avgMs.toFixed(1)} ms`));
+    tr.appendChild(makeCell(`${r.jitterMs.toFixed(1)} ms`));
+
+    const tdSpd = makeCell(r.speedText || '未测速', spdCls);
+    tdSpd.id = 'spd-' + idKey;
+    tr.appendChild(tdSpd);
+
+    const tdOp = document.createElement('td');
+    const btn = document.createElement('button');
+    btn.className = 'btn btn-outline btn-sm';
+    btn.textContent = '测速';
+    btn.addEventListener('click', () => singleSpeed(r.ip, r.port));
+    tdOp.appendChild(btn);
+    tr.appendChild(tdOp);
+
     tbody.appendChild(tr);
   });
 }
 
 function updateSingleSpeed(d) {
   const addr = formatAddr(d.ip, d.port);
-  const idKey = btoa(addr).replace(/=/g, '');
+  const idKey = btoa(addr).replace(/[=+/]/g, '');
   const cell = document.getElementById('spd-' + idKey);
   if (cell) {
     cell.textContent = d.speedText;
@@ -824,52 +886,52 @@ function clearTablesForNewScan() {
 
 async function startAutoOptimize() {
   if (!(await saveSettings(true))) return;
+  if (!ws || ws.readyState !== WebSocket.OPEN) { toast('本地服务尚未连接，请稍候重试'); return; }
   clearTablesForNewScan();
-  ws.send(JSON.stringify({ type: 'auto_optimize', data: { pasteText: document.getElementById('pasteText').value } }));
+  sendWS('auto_optimize', { pasteText: document.getElementById('pasteText').value });
 }
 
 async function startScanOnly() {
   if (!(await saveSettings(true))) return;
+  if (!ws || ws.readyState !== WebSocket.OPEN) { toast('本地服务尚未连接，请稍候重试'); return; }
   clearTablesForNewScan();
   switchResultTab('dc');
-  ws.send(JSON.stringify({ type: 'start_scan', data: { pasteText: document.getElementById('pasteText').value } }));
+  sendWS('start_scan', { pasteText: document.getElementById('pasteText').value });
 }
 
 async function testDC(dc) {
-  await saveSettings(true);
+  if (!(await saveSettings(true))) return;
+  if (!ws || ws.readyState !== WebSocket.OPEN) { toast('本地服务尚未连接，请稍候重试'); return; }
   detailRows = [];
   document.getElementById('rankBody').innerHTML = '';
   document.getElementById('rankCount').textContent = '0';
   switchResultTab('rank');
-  ws.send(JSON.stringify({ type: 'start_detail_test', data: { dc } }));
+  sendWS('start_detail_test', { dc });
 }
 
-function singleSpeed(ip, port) {
-  saveSettings(true).then(() => {
-    ws.send(JSON.stringify({ type: 'start_speed_test', data: { ip, port } }));
-  });
+async function singleSpeed(ip, port) {
+  if (!(await saveSettings(true))) return;
+  sendWS('start_speed_test', { ip, port });
 }
 
-function batchSpeed() {
-  saveSettings(true).then(() => {
-    const topN = parseInt(document.getElementById('speedTopN').value, 10) || 15;
-    ws.send(JSON.stringify({ type: 'batch_speed_test', data: { topN } }));
-  });
+async function batchSpeed() {
+  if (!(await saveSettings(true))) return;
+  const topN = parseInt(document.getElementById('speedTopN').value, 10) || 15;
+  sendWS('batch_speed_test', { topN });
 }
 
 function togglePause() {
-  ws.send(JSON.stringify({ type: isPaused ? 'resume_task' : 'pause_task' }));
+  sendWS(isPaused ? 'resume_task' : 'pause_task');
 }
 
 function stopTask() {
-  ws.send(JSON.stringify({ type: 'stop_task' }));
+  sendWS('stop_task');
 }
 
-function compactIPv4() {
+async function compactIPv4() {
   if (!confirm('将按当前选择的端口对 官方IPv4.txt 中全部 /24 子网逐一抽样探测，并覆盖精简原文件（可随时恢复默认）。确定继续吗？')) return;
-  saveSettings(true).then(() => {
-    ws.send(JSON.stringify({ type: 'compact_ipv4' }));
-  });
+  if (!(await saveSettings(true))) return;
+  sendWS('compact_ipv4');
 }
 
 function copyTopIPs(n) {
@@ -880,12 +942,22 @@ function copyTopIPs(n) {
 
 function pushResults(targets) {
   if (!detailRows.length) { toast('暂无结果，请先运行测试'); return; }
-  ws.send(JSON.stringify({ type: 'push_results', data: { targets } }));
+  sendWS('push_results', { targets });
+}
+
+async function saveAndPush(targets) {
+  if (!(await saveSettings())) return;
+  pushResults(targets);
 }
 
 async function loadFile(name) {
   currentFileName = name;
   document.getElementById('editingFileLabel').textContent = '当前编辑: ' + name;
+  document.querySelectorAll('.file-tab-btn').forEach(btn => {
+    const active = btn.dataset.file === name;
+    btn.classList.toggle('btn-primary', active);
+    btn.classList.toggle('btn-outline', !active);
+  });
   const res = await fetch('/api/files?name=' + encodeURIComponent(name));
   if (!res.ok) { toast('加载失败'); return; }
   const d = await res.json();

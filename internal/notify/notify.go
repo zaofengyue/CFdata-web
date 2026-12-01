@@ -11,6 +11,7 @@ import (
 	"mime/multipart"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -31,14 +32,8 @@ type ExportArtifact struct {
 	ExportCount int
 }
 
-// ExportResults 生成 best_ip.txt、best_detail.txt 与带 UTF-8 BOM 的 result.csv
-func ExportResults(dir string, results []probe.DetailResult, topN int) (ExportArtifact, error) {
-	if dir != "" && dir != "." {
-		if err := os.MkdirAll(dir, 0755); err != nil {
-			return ExportArtifact{}, err
-		}
-	}
-
+// BuildExportData 在内存中构建 best_ip.txt、best_detail.txt 与带 UTF-8 BOM 的 result.csv 内容
+func BuildExportData(results []probe.DetailResult, topN int) (bestIPText, detailText string, csvBytes []byte, exportCount int) {
 	limit := len(results)
 	if topN > 0 && topN < limit {
 		limit = topN
@@ -92,23 +87,36 @@ func ExportResults(dir string, results []probe.DetailResult, topN int) (ExportAr
 	}
 	cw.Flush()
 
+	return ipSB.String(), detailSB.String(), csvBuf.Bytes(), limit
+}
+
+// ExportResults 生成 best_ip.txt、best_detail.txt 与带 UTF-8 BOM 的 result.csv
+func ExportResults(dir string, results []probe.DetailResult, topN int) (ExportArtifact, error) {
+	if dir != "" && dir != "." {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			return ExportArtifact{}, err
+		}
+	}
+
+	bestIPText, detailText, csvBytes, limit := BuildExportData(results, topN)
+
 	bestIPPath := filepath.Join(dir, "best_ip.txt")
 	detailPath := filepath.Join(dir, "best_detail.txt")
 	csvPath := filepath.Join(dir, "result.csv")
 
-	if err := os.WriteFile(bestIPPath, []byte(ipSB.String()), 0644); err != nil {
+	if err := os.WriteFile(bestIPPath, []byte(bestIPText), 0644); err != nil {
 		return ExportArtifact{}, err
 	}
-	if err := os.WriteFile(detailPath, []byte(detailSB.String()), 0644); err != nil {
+	if err := os.WriteFile(detailPath, []byte(detailText), 0644); err != nil {
 		return ExportArtifact{}, err
 	}
-	if err := os.WriteFile(csvPath, csvBuf.Bytes(), 0644); err != nil {
+	if err := os.WriteFile(csvPath, csvBytes, 0644); err != nil {
 		return ExportArtifact{}, err
 	}
 
 	return ExportArtifact{
-		BestIPText:  ipSB.String(),
-		DetailText:  detailSB.String(),
+		BestIPText:  bestIPText,
+		DetailText:  detailText,
 		BestIPPath:  bestIPPath,
 		DetailPath:  detailPath,
 		CSVPath:     csvPath,
@@ -418,7 +426,9 @@ func UpdateCloudflareDNS(ctx context.Context, cfg config.AppConfig, results []pr
 	headers := map[string]string{
 		"Authorization": "Bearer " + token,
 	}
-	listURL := fmt.Sprintf("https://api.cloudflare.com/client/v4/zones/%s/dns_records?type=%s&name=%s&per_page=100", zoneID, recordType, domain)
+	escapedZone := url.PathEscape(zoneID)
+	listURL := fmt.Sprintf("https://api.cloudflare.com/client/v4/zones/%s/dns_records?type=%s&name=%s&per_page=100",
+		escapedZone, url.QueryEscape(recordType), url.QueryEscape(domain))
 	status, body, err := doJSONRequest(ctx, http.MethodGet, listURL, nil, headers, 20*time.Second)
 	if err != nil {
 		return 0, err
@@ -438,7 +448,7 @@ func UpdateCloudflareDNS(ctx context.Context, cfg config.AppConfig, results []pr
 		return 0, fmt.Errorf("解析 CF DNS 列表失败: %s", truncateStr(string(body), 200))
 	}
 
-	baseURL := fmt.Sprintf("https://api.cloudflare.com/client/v4/zones/%s/dns_records", zoneID)
+	baseURL := fmt.Sprintf("https://api.cloudflare.com/client/v4/zones/%s/dns_records", escapedZone)
 	existing := listResp.Result
 
 	for i, ip := range targetIPs {
@@ -450,25 +460,32 @@ func UpdateCloudflareDNS(ctx context.Context, cfg config.AppConfig, results []pr
 			"proxied": cfg.CFProxied,
 		}
 		if i < len(existing) {
-			u := fmt.Sprintf("%s/%s", baseURL, existing[i].ID)
+			u := fmt.Sprintf("%s/%s", baseURL, url.PathEscape(existing[i].ID))
 			st, rb, err := doJSONRequest(ctx, http.MethodPut, u, recPayload, headers, 15*time.Second)
-			if err != nil || st < 200 || st >= 300 {
+			if err != nil || st < 200 || st >= 300 || !cfAPISuccess(rb) {
 				return i, fmt.Errorf("更新记录 %s 失败: %v %s", ip, err, truncateStr(string(rb), 150))
 			}
 		} else {
 			st, rb, err := doJSONRequest(ctx, http.MethodPost, baseURL, recPayload, headers, 15*time.Second)
-			if err != nil || st < 200 || st >= 300 {
+			if err != nil || st < 200 || st >= 300 || !cfAPISuccess(rb) {
 				return i, fmt.Errorf("创建记录 %s 失败: %v %s", ip, err, truncateStr(string(rb), 150))
 			}
 		}
 	}
 
 	for j := len(targetIPs); j < len(existing); j++ {
-		u := fmt.Sprintf("%s/%s", baseURL, existing[j].ID)
+		u := fmt.Sprintf("%s/%s", baseURL, url.PathEscape(existing[j].ID))
 		_, _, _ = doJSONRequest(ctx, http.MethodDelete, u, nil, headers, 15*time.Second)
 	}
 
 	return len(targetIPs), nil
+}
+
+func cfAPISuccess(body []byte) bool {
+	var res struct {
+		Success bool `json:"success"`
+	}
+	return json.Unmarshal(body, &res) == nil && res.Success
 }
 
 func doJSONRequest(ctx context.Context, method, rawURL string, payload any, headers map[string]string, timeout time.Duration) (int, []byte, error) {
@@ -504,8 +521,12 @@ func doJSONRequest(ctx context.Context, method, rawURL string, payload any, head
 }
 
 func truncateStr(s string, maxLen int) string {
-	if len(s) <= maxLen {
+	if maxLen <= 0 {
+		return ""
+	}
+	runes := []rune(s)
+	if len(runes) <= maxLen {
 		return s
 	}
-	return s[:maxLen] + "..."
+	return string(runes[:maxLen]) + "..."
 }

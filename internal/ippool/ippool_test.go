@@ -48,7 +48,7 @@ func TestParseTargetsIPv4IPv6AndCustom(t *testing.T) {
 }
 
 func TestExpandAllV4Slash24s(t *testing.T) {
-	subs := ExpandAllV4Slash24s("173.245.48.0/22\n# skip\ninvalid-line\n")
+	subs := ExpandAllV4Slash24s("173.245.48.0/22 # cf range\n# skip\ninvalid-line\n")
 	if len(subs) != 4 {
 		t.Fatalf("expected 4 /24 subnets from /22, got %d (%v)", len(subs), subs)
 	}
