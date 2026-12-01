@@ -1,14 +1,14 @@
 # CFdata-web (Cloudflare 优选 IP Web 控制台)
 
-面向 **Windows 本地网络优选使用** 的 Cloudflare 优选 IP 工具（同时通过 Actions 附带提供 Linux 交叉编译包）。单可执行文件内置 Web 控制台与 Cloudflare 官方 IP 库，启动后自动在运行目录释放可编辑的数据文件并打开本机浏览器。
+面向 **Windows 本地网络优选使用** 的 Cloudflare 优选 IP 工具（同时通过 Actions 附带提供 Linux 交叉编译包）。单可执行文件内置 Web 控制台与 Cloudflare 官方 IP 库，默认读写程序同级 `data/` 目录并在缺少文件时自动从内置资源释放，启动后自动打开本机浏览器。
 
 ## 快速使用（Windows）
 
-1. 前往 [**Releases 最新版本**](https://github.com/zaofengyue/CFdata-web/releases/latest)（当前为 [`v2.0.0`](https://github.com/zaofengyue/CFdata-web/releases/tag/v2.0.0)），下载 `cfdata-web-windows-amd64.zip` 并解压。
+1. 前往 [**Releases 最新版本**](https://github.com/zaofengyue/CFdata-web/releases/latest)（当前为 [`v2.0.1`](https://github.com/zaofengyue/CFdata-web/releases/tag/v2.0.1)），下载 `cfdata-web-windows-amd64.zip` 并解压。
 2. 直接双击运行 `cfdata-web.exe`：
    - 程序以**无黑框系统托盘模式**运行，默认仅监听本机回环 `127.0.0.1:8080`（端口被占用时自动顺延至 `8099`）并自动打开系统默认浏览器。
-   - 右下角系统托盘图标支持左键/双击重新打开 Web 控制台，右键菜单支持**打开控制台**、**打开数据目录**或**退出 CFdata-web**。
-   - 首次运行时会在运行目录（可通过 `-data-dir` 指定目录）自动释放以下可随时修改的数据文件（压缩包内的 `data/` 目录也附带了原始副本可供参考）：
+   - 右下角系统托盘图标支持**左键双击**重新打开 Web 控制台，右键菜单支持**打开控制台**、**打开数据目录**或**退出 CFdata-web**。
+   - 压缩包内置的 `data/` 目录（也是默认数据目录，可通过 `-data-dir` 修改）包含以下可随时修改的数据文件，后续运行生成的 `config.json` 与导出文件也会保存在此目录中（根目录只保留 `cfdata-web.exe`）：
      - `官方IPv4.txt`
      - `官方IPv6.txt`
      - `自定义IP.txt`
@@ -18,7 +18,7 @@
 
 - `-port 8080`：本地 Web 控制台起始监听端口（默认 `8080`）
 - `-listen 127.0.0.1`：绑定地址（默认仅本机回环 `127.0.0.1`，保护配置隐私）
-- `-data-dir <path>`：自定义数据文件、`config.json` 与导出文件存放目录（默认与可执行文件同目录，如需放到压缩包里的 `data` 目录可传 `-data-dir data`）
+- `-data-dir <path>`：自定义数据文件、`config.json` 与导出文件存放目录（默认为程序所在目录下的 `data` 文件夹）
 - `-no-browser`：启动后不自动打开浏览器
 
 ## 核心功能

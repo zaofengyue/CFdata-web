@@ -50,7 +50,6 @@ const (
 	wmNull          = 0x0000
 	wmCommand       = 0x0111
 	wmContextMenu   = 0x007B
-	wmLButtonUp     = 0x0202
 	wmLButtonDblClk = 0x0203
 	wmRButtonUp     = 0x0205
 	wmTrayCallback  = 0x8000 + 1 // WM_APP + 1
@@ -295,7 +294,7 @@ func trayWndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 	switch msg {
 	case wmTrayCallback:
 		switch lParam {
-		case wmLButtonUp, wmLButtonDblClk:
+		case wmLButtonDblClk:
 			if st != nil {
 				openBrowser(st.urlStr)
 			}
@@ -351,7 +350,7 @@ func showTrayMenu(hwnd uintptr, st *trayState) {
 	}
 	defer procDestroyMenu.Call(hMenu)
 
-	openLabel, _ := syscall.UTF16PtrFromString("打开控制台 (" + st.urlStr + ")")
+	openLabel, _ := syscall.UTF16PtrFromString("打开控制台")
 	dirLabel, _ := syscall.UTF16PtrFromString("打开数据目录")
 	exitLabel, _ := syscall.UTF16PtrFromString("退出 CFdata-web")
 

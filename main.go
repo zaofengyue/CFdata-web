@@ -34,15 +34,15 @@ func main() {
 
 	flag.IntVar(&flagPort, "port", 8080, "本地 Web 控制台起始端口 (被占用自动顺延)")
 	flag.StringVar(&flagHost, "listen", "127.0.0.1", "监听地址 (默认仅本机回环保护配置隐私)")
-	flag.StringVar(&flagDataDir, "data-dir", "", "数据与配置目录 (默认与可执行文件同目录)")
+	flag.StringVar(&flagDataDir, "data-dir", "", "数据与配置目录 (默认为程序所在目录下的 data 文件夹)")
 	flag.BoolVar(&flagNoBrowser, "no-browser", false, "启动后不自动打开浏览器")
 	flag.Parse()
 
 	if flagDataDir == "" {
 		if exe, err := os.Executable(); err == nil {
-			flagDataDir = filepath.Dir(exe)
+			flagDataDir = filepath.Join(filepath.Dir(exe), "data")
 		} else {
-			flagDataDir = "."
+			flagDataDir = "data"
 		}
 	}
 
