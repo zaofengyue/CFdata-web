@@ -1,10 +1,10 @@
 # CFdata-web (Cloudflare 优选 IP Web 控制台)
 
-面向 **Windows 本地网络优选使用** 的 Cloudflare 优选 IP 工具（同时通过 Actions 附带提供 Linux 交叉编译包）。单可执行文件内置 Web 控制台与 Cloudflare 官方 IP 库，默认读写程序同级 `data/` 目录并在缺少文件时自动从内置资源释放，启动后自动打开本机浏览器。
+面向 **Windows 本地网络优选使用** 的 Cloudflare 优选 IP 工具。
 
 ## 快速使用（Windows）
 
-1. 前往 [**Releases 最新版本**](https://github.com/zaofengyue/CFdata-web/releases/latest)（当前为 [`v2.0.4`](https://github.com/zaofengyue/CFdata-web/releases/tag/v2.0.4)），下载 `cfdata-web-windows-amd64.zip` 并解压。
+1. 前往 [**Releases 最新版本**](https://github.com/zaofengyue/CFdata-web/releases/latest)，下载 `cfdata-web-windows-amd64.zip` 并解压。
 2. 直接双击运行 `cfdata-web.exe`：
    - 程序以**无黑框系统托盘模式**运行，默认仅监听本机回环 `127.0.0.1:8080`（端口被占用时自动顺延至 `8099`）并自动打开系统默认浏览器。
    - 右下角系统托盘图标支持**左键双击**重新打开 Web 控制台，右键菜单支持**打开控制台**、**打开数据目录**或**退出 CFdata-web**。
@@ -63,11 +63,3 @@ CFdata-web/
 │   └── icon.ico                # Windows 系统托盘图标（内嵌于可执行文件中）
 └── .github/workflows/build.yml # GitHub Actions 验证与多平台编译发布工作流
 ```
-
-## GitHub Actions 编译与发布
-
-[.github/workflows/build.yml](.github/workflows/build.yml) 会在 `push`、`pull_request` 或手动触发 `workflow_dispatch` 时自动执行：
-
-1. `go mod tidy`、`go vet ./...`、`go test -v ./...`
-2. 交叉编译 `windows/amd64`（`cfdata-web.exe`）、`linux/amd64`、`linux/arm64`
-3. 打包构建产物上传至 Actions Artifact；当推送 `v*` 标签或手动勾选 `publish_release` 时自动创建并上传文件到 GitHub Release。
