@@ -4,7 +4,7 @@
 
 ## 快速使用（Windows）
 
-1. 前往 [**Releases 最新版本**](https://github.com/zaofengyue/CFdata/releases/latest)（当前为 [`v2.0.0`](https://github.com/zaofengyue/CFdata/releases/tag/v2.0.0)），下载 `cfdata-web-windows-amd64.zip` 并解压。
+1. 前往 [**Releases 最新版本**](https://github.com/zaofengyue/CFdata-web/releases/latest)（当前为 [`v2.0.0`](https://github.com/zaofengyue/CFdata-web/releases/tag/v2.0.0)），下载 `cfdata-web-windows-amd64.zip` 并解压。
 2. 直接双击运行 `cfdata-web.exe`：
    - 程序默认仅监听本机回环 `127.0.0.1:8080`（端口被占用时自动顺延至 `8099`）并自动打开系统默认浏览器。
    - 首次运行时会在运行目录（可通过 `-data-dir` 指定目录）自动释放以下可随时修改的数据文件（压缩包内的 `data/` 目录也附带了原始副本可供参考）：
