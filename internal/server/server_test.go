@@ -114,3 +114,26 @@ func TestExportDownloadRespectsAutoExportFalse(t *testing.T) {
 		t.Fatalf("expected best_ip.txt not to be written when AutoExport is false")
 	}
 }
+
+func TestPersistAndReloadLastResults(t *testing.T) {
+	dir := t.TempDir()
+	cfgMgr, err := config.NewManager(dir)
+	if err != nil {
+		t.Fatalf("NewManager failed: %v", err)
+	}
+
+	srv1 := New(embed.FS{}, dir, cfgMgr)
+	want := []probe.DetailResult{
+		{IP: "104.16.132.229", Port: 443, DataCenter: "SJC", AvgMS: 88.5, AvgSpeed: 12.34, SpeedText: "12.34 MB/s"},
+	}
+	srv1.saveDetailResults(want)
+
+	srv2 := New(embed.FS{}, dir, cfgMgr)
+	srv2.resMu.RLock()
+	got := append([]probe.DetailResult(nil), srv2.detailResults...)
+	srv2.resMu.RUnlock()
+
+	if len(got) != 1 || got[0].IP != want[0].IP || got[0].AvgSpeed != want[0].AvgSpeed {
+		t.Fatalf("reloaded detailResults mismatch: got %+v, want %+v", got, want)
+	}
+}

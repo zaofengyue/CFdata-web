@@ -6,6 +6,7 @@ cfdata-web-*
 
 # Local runtime config & exports
 config.json
+last_results.json
 best_ip.txt
 best_detail.txt
 result.csv

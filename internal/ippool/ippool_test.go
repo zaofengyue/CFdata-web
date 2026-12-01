@@ -53,3 +53,25 @@ func TestExpandAllV4Slash24s(t *testing.T) {
 		t.Fatalf("expected 4 /24 subnets from /22, got %d (%v)", len(subs), subs)
 	}
 }
+
+func TestParseTargetsIPv6LimitAndRemainder(t *testing.T) {
+	// 3 prefixes with sampleLimit=10 -> should distribute remainder evenly to exactly 10
+	input := "2400:cb00::/32\n2606:4700::/32\n2803:f800::/32\n"
+	targets, err := ParseTargets(input, 10, true)
+	if err != nil {
+		t.Fatalf("ParseTargets failed: %v", err)
+	}
+	if len(targets) != 10 {
+		t.Fatalf("expected exactly 10 IPv6 targets, got %d", len(targets))
+	}
+
+	// 5 prefixes with sampleLimit=3 -> should cap at 3
+	inputMany := "2400:cb00::/32\n2606:4700::/32\n2803:f800::/32\n2405:b500::/32\n2405:8100::/32\n"
+	capped, err := ParseTargets(inputMany, 3, false)
+	if err != nil {
+		t.Fatalf("ParseTargets capped failed: %v", err)
+	}
+	if len(capped) != 3 {
+		t.Fatalf("expected capped 3 IPv6 targets, got %d", len(capped))
+	}
+}

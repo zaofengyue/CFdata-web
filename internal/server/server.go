@@ -78,7 +78,16 @@ func New(webFS embed.FS, dataDir string, cfgMgr *config.Manager) *Server {
 		pauseCtrl: probe.NewPauseController(),
 	}
 	s.locations = ippool.LoadLocations(dataDir)
+	s.detailResults = notify.LoadLastResults(dataDir)
 	return s
+}
+
+func (s *Server) saveDetailResults(results []probe.DetailResult) {
+	copyList := append([]probe.DetailResult(nil), results...)
+	s.resMu.Lock()
+	s.detailResults = copyList
+	s.resMu.Unlock()
+	_ = notify.SaveLastResults(s.dataDir, copyList)
 }
 
 func checkSameOrigin(r *http.Request) bool {
@@ -611,9 +620,7 @@ func (s *Server) runDetailStage(selectedDC string) {
 		},
 	)
 
-	s.resMu.Lock()
-	s.detailResults = results
-	s.resMu.Unlock()
+	s.saveDetailResults(results)
 
 	if cfg.AutoExport && len(results) > 0 {
 		_, _ = notify.ExportResults(s.dataDir, results, cfg.ExportTopN)
@@ -656,6 +663,9 @@ func (s *Server) runSingleSpeed(ip string, port int) {
 	}
 	snapshot := append([]probe.DetailResult(nil), s.detailResults...)
 	s.resMu.Unlock()
+	if len(snapshot) > 0 {
+		_ = notify.SaveLastResults(s.dataDir, snapshot)
+	}
 
 	s.broadcast("speed_single_result", map[string]any{
 		"ip":        ip,
@@ -755,9 +765,7 @@ func (s *Server) doBatchSpeed(ctx context.Context, topN int) {
 		return finalSorted[i].AvgMS < finalSorted[j].AvgMS
 	})
 
-	s.resMu.Lock()
-	s.detailResults = finalSorted
-	s.resMu.Unlock()
+	s.saveDetailResults(finalSorted)
 
 	s.broadcast("detail_complete", finalSorted)
 	if cfg.AutoExport && len(finalSorted) > 0 {
@@ -841,9 +849,7 @@ func (s *Server) runAutoOptimize(pasteText string) {
 		},
 	)
 
-	s.resMu.Lock()
-	s.detailResults = details
-	s.resMu.Unlock()
+	s.saveDetailResults(details)
 	s.broadcast("detail_complete", details)
 
 	if len(details) == 0 || ctx.Err() != nil {

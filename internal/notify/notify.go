@@ -124,6 +124,38 @@ func ExportResults(dir string, results []probe.DetailResult, topN int) (ExportAr
 	}, nil
 }
 
+const lastResultsFile = "last_results.json"
+
+// SaveLastResults 将最近一次优选明细保存至数据目录，便于重启后恢复展示与推送
+func SaveLastResults(dir string, results []probe.DetailResult) error {
+	if dir != "" && dir != "." {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			return err
+		}
+	}
+	if results == nil {
+		results = []probe.DetailResult{}
+	}
+	data, err := json.MarshalIndent(results, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, lastResultsFile), data, 0644)
+}
+
+// LoadLastResults 从数据目录读取最近一次保存的优选明细
+func LoadLastResults(dir string) []probe.DetailResult {
+	raw, err := os.ReadFile(filepath.Join(dir, lastResultsFile))
+	if err != nil || len(raw) == 0 {
+		return nil
+	}
+	var list []probe.DetailResult
+	if err := json.Unmarshal(raw, &list); err != nil {
+		return nil
+	}
+	return list
+}
+
 // GistResult 记录 Gist 上传返回的快照与直链信息
 type GistResult struct {
 	GistID      string

@@ -310,12 +310,27 @@ func ParseTargets(content string, sampleLimit int, isOfficial bool) ([]Target, e
 		if totalSamples <= 0 {
 			totalSamples = 1400
 		}
-		perPrefix := totalSamples / len(v6Prefixes)
-		if perPrefix < 1 {
-			perPrefix = 1
+		prefixes := append([]netip.Prefix(nil), v6Prefixes...)
+		if len(prefixes) > 1 {
+			rng.Shuffle(len(prefixes), func(i, j int) {
+				prefixes[i], prefixes[j] = prefixes[j], prefixes[i]
+			})
 		}
-		for _, pfx := range v6Prefixes {
-			for i := 0; i < perPrefix; i++ {
+		if sampleLimit > 0 && len(prefixes) > totalSamples {
+			prefixes = prefixes[:totalSamples]
+		}
+		base := totalSamples / len(prefixes)
+		rem := totalSamples % len(prefixes)
+		if base < 1 && sampleLimit == 0 {
+			base = 1
+			rem = 0
+		}
+		for idx, pfx := range prefixes {
+			cnt := base
+			if idx < rem {
+				cnt++
+			}
+			for i := 0; i < cnt; i++ {
 				ip := randomAddrInPrefix(rng, pfx)
 				result = append(result, Target{IP: ip.String()})
 			}
