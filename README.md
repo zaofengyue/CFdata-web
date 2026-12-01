@@ -6,7 +6,8 @@
 
 1. 前往 [**Releases 最新版本**](https://github.com/zaofengyue/CFdata-web/releases/latest)（当前为 [`v2.0.0`](https://github.com/zaofengyue/CFdata-web/releases/tag/v2.0.0)），下载 `cfdata-web-windows-amd64.zip` 并解压。
 2. 直接双击运行 `cfdata-web.exe`：
-   - 程序默认仅监听本机回环 `127.0.0.1:8080`（端口被占用时自动顺延至 `8099`）并自动打开系统默认浏览器。
+   - 程序以**无黑框系统托盘模式**运行，默认仅监听本机回环 `127.0.0.1:8080`（端口被占用时自动顺延至 `8099`）并自动打开系统默认浏览器。
+   - 右下角系统托盘图标支持左键/双击重新打开 Web 控制台，右键菜单支持**打开控制台**、**打开数据目录**或**退出 CFdata-web**。
    - 首次运行时会在运行目录（可通过 `-data-dir` 指定目录）自动释放以下可随时修改的数据文件（压缩包内的 `data/` 目录也附带了原始副本可供参考）：
      - `官方IPv4.txt`
      - `官方IPv6.txt`
@@ -42,6 +43,8 @@
 ```text
 CFdata-web/
 ├── main.go                     # CLI 入口、端口自动选择与自动打开浏览器
+├── tray_windows.go             # Windows 无黑框 GUI 弹窗报错与系统托盘图标/右键菜单
+├── tray_other.go               # 非 Windows 平台控制台信号等待逻辑
 ├── data/
 │   ├── embed.go                # 编译内嵌与首次运行自动释放逻辑
 │   ├── 官方IPv4.txt            # Cloudflare 官方 IPv4 CIDR（支持本地与 WebUI 编辑/在线更新）
@@ -55,7 +58,9 @@ CFdata-web/
 │   ├── speed/                  # Stage 3 剔除慢启动的持续下载测速 + 峰值测速
 │   ├── notify/                 # 本地导出 + Gist + TG 隐私隔离推送 + CF DNS 更新与单元测试
 │   └── server/                 # HTTP API 与 WebSocket 实时控制台服务
-├── web/index.html              # 单页 Web 控制台（内嵌于可执行文件中）
+├── web/
+│   ├── index.html              # 单页 Web 控制台（内嵌于可执行文件中）
+│   └── icon.ico                # Windows 系统托盘图标（内嵌于可执行文件中）
 └── .github/workflows/build.yml # GitHub Actions 验证与多平台编译发布工作流
 ```
 

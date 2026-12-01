@@ -52,7 +52,7 @@ func main() {
 
 	cfgMgr, err := config.NewManager(flagDataDir)
 	if err != nil {
-		fmt.Printf("❌ 加载配置失败: %v\n", err)
+		showFatalError("CFdata-web 启动失败", fmt.Sprintf("加载配置失败: %v", err))
 		os.Exit(1)
 	}
 
@@ -71,7 +71,7 @@ func main() {
 		}
 	}
 	if listener == nil {
-		fmt.Printf("❌ 无法监听端口 %d~%d\n", flagPort, flagPort+19)
+		showFatalError("CFdata-web 启动失败", fmt.Sprintf("无法监听端口 %d~%d，请检查端口占用后重试。", flagPort, flagPort+19))
 		os.Exit(1)
 	}
 
@@ -103,16 +103,25 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
+	serveErrCh := make(chan error, 1)
 	go func() {
-		<-ctx.Done()
+		if err := httpServer.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			serveErrCh <- err
+			stop()
+			return
+		}
+		serveErrCh <- nil
+	}()
+
+	runTrayOrWait(ctx, urlStr, flagDataDir, func() {
 		fmt.Println("\n[*] 正在关闭服务...")
 		shutCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
 		_ = httpServer.Shutdown(shutCtx)
-	}()
+	})
 
-	if err := httpServer.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		fmt.Printf("❌ 服务异常退出: %v\n", err)
+	if err := <-serveErrCh; err != nil {
+		showFatalError("CFdata-web 异常退出", err.Error())
 		os.Exit(1)
 	}
 }

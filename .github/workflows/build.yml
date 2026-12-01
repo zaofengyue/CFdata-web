@@ -39,6 +39,7 @@ jobs:
         run: |
           go mod tidy
           go vet ./...
+          GOOS=windows GOARCH=amd64 go vet ./...
           go test -v ./...
 
   build:
@@ -69,11 +70,14 @@ jobs:
 
             echo "==> Building ${pkg_name} (${goos}/${goarch})"
             mkdir -p "dist/${pkg_name}/data"
+            local ldflags="-s -w"
+            if [ "${goos}" = "windows" ]; then
+              ldflags="-H=windowsgui -s -w"
+            fi
             CGO_ENABLED=0 GOOS="${goos}" GOARCH="${goarch}" \
-              go build -trimpath -ldflags="-s -w" -o "dist/${pkg_name}/cfdata-web${ext}" .
+              go build -trimpath -ldflags="${ldflags}" -o "dist/${pkg_name}/cfdata-web${ext}" .
 
             cp data/官方IPv4.txt data/官方IPv6.txt data/自定义IP.txt data/locations.json "dist/${pkg_name}/data/"
-            cp README.md "dist/${pkg_name}/"
 
             (
               cd dist
