@@ -65,7 +65,7 @@ func DefaultConfig() AppConfig {
 		UseTLS:        true,
 		MaxLossPct:    20,
 		TraceHost:     "cloudflare.com",
-		SpeedURL:      "https://speed.cloudflare.com/__down?bytes=100000000",
+		SpeedURL:      "https://speed.cloudflare.com/__down?bytes=50000000",
 		SpeedTopN:     15,
 		SpeedDuration: 5,
 		MinSpeedMBps:  0,
@@ -182,8 +182,8 @@ func normalizeConfig(c *AppConfig) {
 	if c.TraceHost == "" {
 		c.TraceHost = "cloudflare.com"
 	}
-	if c.SpeedURL == "" {
-		c.SpeedURL = "https://speed.cloudflare.com/__down?bytes=100000000"
+	if c.SpeedURL == "" || c.SpeedURL == "https://speed.cloudflare.com/__down?bytes=100000000" {
+		c.SpeedURL = "https://speed.cloudflare.com/__down?bytes=50000000"
 	}
 	if c.SpeedTopN <= 0 {
 		c.SpeedTopN = 15

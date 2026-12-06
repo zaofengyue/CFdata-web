@@ -263,6 +263,11 @@ func probeTrace(
 	}
 	defer httpResp.Body.Close()
 
+	// 拒绝 4xx/5xx（例如 Cloudflare error code: 1034 / 1003 等 403 受限边缘 IP 也会带 CF-RAY）
+	if httpResp.StatusCode < 200 || httpResp.StatusCode >= 400 {
+		return ScanHit{}, false
+	}
+
 	bodyBytes, _ := io.ReadAll(io.LimitReader(httpResp.Body, 2048))
 	cfRay := strings.TrimSpace(httpResp.Header.Get("CF-RAY"))
 	serverHdr := strings.ToLower(httpResp.Header.Get("Server"))
@@ -285,14 +290,12 @@ func probeTrace(
 		}
 	}
 
-	// 若用户测的是自定义反代节点 (非 CF 原生响应头)，只要状态码 < 500 亦可识别为 PROXY
+	// 若用户测的是自定义反代节点 (非 CF 原生响应头)，2xx/3xx 响应亦可识别为 PROXY
 	if dc == "" {
 		if strings.Contains(serverHdr, "cloudflare") {
 			dc = "CF"
-		} else if httpResp.StatusCode >= 200 && httpResp.StatusCode < 400 {
-			dc = "PROXY"
 		} else {
-			return ScanHit{}, false
+			dc = "PROXY"
 		}
 	}
 

@@ -137,3 +137,28 @@ func TestPersistAndReloadLastResults(t *testing.T) {
 		t.Fatalf("reloaded detailResults mismatch: got %+v, want %+v", got, want)
 	}
 }
+
+func TestFilterHitsByColoSeparators(t *testing.T) {
+	srv := &Server{}
+	hits := []probe.ScanHit{
+		{IP: "1.1.1.1", DataCenter: "HKG"},
+		{IP: "1.1.1.2", DataCenter: "NRT"},
+		{IP: "1.1.1.3", DataCenter: "SJC"},
+	}
+	got := srv.filterHitsByColo(hits, "hkg， nrt；SJC")
+	if len(got) != 3 {
+		t.Fatalf("expected 3 hits with mixed separators, got %d", len(got))
+	}
+	none := srv.filterHitsByColo(hits, "SEA")
+	if len(none) != 0 {
+		t.Fatalf("expected 0 hits for SEA, got %d", len(none))
+	}
+	excl := srv.filterHitsByColo(hits, "!hkg")
+	if len(excl) != 2 || excl[0].DataCenter != "NRT" || excl[1].DataCenter != "SJC" {
+		t.Fatalf("expected NRT and SJC when excluding !hkg, got %+v", excl)
+	}
+	exclDash := srv.filterHitsByColo(hits, "-HKG,-SJC")
+	if len(exclDash) != 1 || exclDash[0].DataCenter != "NRT" {
+		t.Fatalf("expected only NRT when excluding -HKG,-SJC, got %+v", exclDash)
+	}
+}

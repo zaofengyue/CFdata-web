@@ -508,23 +508,88 @@ func (s *Server) filterHitsByColo(hits []probe.ScanHit, coloFilter string) []pro
 	if coloFilter == "" {
 		return hits
 	}
-	allowed := make(map[string]bool)
-	for _, seg := range strings.Split(coloFilter, ",") {
+	include := make(map[string]bool)
+	exclude := make(map[string]bool)
+	parts := strings.FieldsFunc(coloFilter, func(r rune) bool {
+		return r == ',' || r == '，' || r == ';' || r == '；' || r == ' ' || r == '\t' || r == '\n'
+	})
+	for _, seg := range parts {
 		k := strings.ToUpper(strings.TrimSpace(seg))
-		if k != "" {
-			allowed[k] = true
+		if k == "" {
+			continue
 		}
+		if strings.HasPrefix(k, "!") || strings.HasPrefix(k, "-") {
+			code := strings.TrimSpace(k[1:])
+			if code != "" {
+				exclude[code] = true
+			}
+			continue
+		}
+		include[k] = true
 	}
-	if len(allowed) == 0 {
+	if len(include) == 0 && len(exclude) == 0 {
 		return hits
 	}
 	var out []probe.ScanHit
 	for _, h := range hits {
-		if allowed[strings.ToUpper(h.DataCenter)] {
-			out = append(out, h)
+		dc := strings.ToUpper(h.DataCenter)
+		if exclude[dc] {
+			continue
 		}
+		if len(include) > 0 && !include[dc] {
+			continue
+		}
+		out = append(out, h)
 	}
 	return out
+}
+
+func formatDCSummaryPreview(dcs []probe.DataCenterSummary, limit int) string {
+	if limit <= 0 || limit > len(dcs) {
+		limit = len(dcs)
+	}
+	parts := make([]string, 0, limit)
+	for i := 0; i < limit; i++ {
+		parts = append(parts, fmt.Sprintf("%s(%d)", dcs[i].DataCenter, dcs[i].IPCount))
+	}
+	if len(dcs) > limit {
+		parts = append(parts, fmt.Sprintf("等%d个机房", len(dcs)))
+	}
+	return strings.Join(parts, ", ")
+}
+
+func (s *Server) finalizeStage1Hits(ctx context.Context, rawHits []probe.ScanHit, coloFilter string) ([]probe.ScanHit, []probe.DataCenterSummary, bool) {
+	hits := s.filterHitsByColo(rawHits, coloFilter)
+	if len(rawHits) > 0 && len(hits) == 0 {
+		rawDCs := probe.BuildDCSummary(rawHits)
+		s.resMu.Lock()
+		s.scanHits = rawHits
+		s.dcSummary = rawDCs
+		s.resMu.Unlock()
+		s.broadcast("dc_summary", rawDCs)
+		if ctx.Err() == nil {
+			s.broadcastError(fmt.Sprintf(
+				"初筛命中 %d 个节点，但全部被机房过滤 (%s) 排除；实际命中机房: %s（可清空机房过滤或在“机房汇总”中手动选择）",
+				len(rawHits), strings.TrimSpace(coloFilter), formatDCSummaryPreview(rawDCs, 6),
+			))
+		}
+		return nil, rawDCs, false
+	}
+
+	dcs := probe.BuildDCSummary(hits)
+	s.resMu.Lock()
+	s.scanHits = hits
+	s.dcSummary = dcs
+	s.resMu.Unlock()
+	s.broadcast("dc_summary", dcs)
+
+	if len(hits) == 0 {
+		if ctx.Err() == nil {
+			s.broadcastError("初筛未发现可用节点，请尝试放宽延迟或检查网络")
+		}
+		return nil, dcs, false
+	}
+	return hits, dcs, true
 }
 
 func (s *Server) runStage1Only(pasteText string) {
@@ -552,7 +617,7 @@ func (s *Server) runStage1Only(pasteText string) {
 	s.locMu.RUnlock()
 
 	s.broadcastLog(fmt.Sprintf("Stage 1 开始: 共 %d 个待测目标 | 端口 %d | 并发 %d", len(targets), cfg.Port, cfg.Threads))
-	hits := probe.Stage1Scan(
+	rawHits := probe.Stage1Scan(
 		ctx, targets, cfg.Port, cfg.TimeoutMS, cfg.Threads, cfg.TraceHost, locs, s.pauseCtrl,
 		func(done, total, found int) {
 			s.broadcast("progress", map[string]any{"stage": "初筛扫描", "current": done, "total": total, "found": found})
@@ -562,19 +627,10 @@ func (s *Server) runStage1Only(pasteText string) {
 		},
 	)
 
-	hits = s.filterHitsByColo(hits, cfg.ColoFilter)
-	dcs := probe.BuildDCSummary(hits)
-
-	s.resMu.Lock()
-	s.scanHits = hits
-	s.dcSummary = dcs
-	s.resMu.Unlock()
-
-	if len(hits) == 0 {
-		s.broadcastError("初筛完成，未发现符合条件的可用节点")
+	hits, dcs, ok := s.finalizeStage1Hits(ctx, rawHits, cfg.ColoFilter)
+	if !ok {
 		return
 	}
-	s.broadcast("dc_summary", dcs)
 	s.broadcastLog(fmt.Sprintf("初筛完成: 命中 %d 个节点，覆盖 %d 个机房，可选择机房继续详细测试", len(hits), len(dcs)))
 }
 
@@ -803,7 +859,7 @@ func (s *Server) runAutoOptimize(pasteText string) {
 	s.locMu.RUnlock()
 
 	s.broadcastLog(fmt.Sprintf("🚀 一键全自动优选启动: 共 %d 目标 | 端口 %d | 并发 %d", len(targets), cfg.Port, cfg.Threads))
-	hits := probe.Stage1Scan(
+	rawHits := probe.Stage1Scan(
 		ctx, targets, cfg.Port, cfg.TimeoutMS, cfg.Threads, cfg.TraceHost, locs, s.pauseCtrl,
 		func(done, total, found int) {
 			s.broadcast("progress", map[string]any{"stage": "1/3 初筛", "current": done, "total": total, "found": found})
@@ -812,19 +868,8 @@ func (s *Server) runAutoOptimize(pasteText string) {
 			s.broadcast("scan_hit", hit)
 		},
 	)
-	hits = s.filterHitsByColo(hits, cfg.ColoFilter)
-	dcs := probe.BuildDCSummary(hits)
-
-	s.resMu.Lock()
-	s.scanHits = hits
-	s.dcSummary = dcs
-	s.resMu.Unlock()
-	s.broadcast("dc_summary", dcs)
-
-	if len(hits) == 0 || ctx.Err() != nil {
-		if ctx.Err() == nil {
-			s.broadcastError("初筛未发现可用节点，请尝试放宽延迟或检查网络")
-		}
+	hits, _, ok := s.finalizeStage1Hits(ctx, rawHits, cfg.ColoFilter)
+	if !ok || ctx.Err() != nil {
 		return
 	}
 

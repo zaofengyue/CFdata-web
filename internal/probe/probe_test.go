@@ -2,7 +2,14 @@ package probe
 
 import (
 	"context"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
 	"testing"
+	"time"
+
+	"cfdata/internal/ippool"
 )
 
 func TestIsTLSPort(t *testing.T) {
@@ -47,5 +54,38 @@ func TestPauseControllerCancel(t *testing.T) {
 	pc.Resume()
 	if pc.WaitIfPaused(ctx) {
 		t.Fatal("expected WaitIfPaused to return false when ctx cancelled")
+	}
+}
+
+func TestProbeTraceRejects403WithCFRay(t *testing.T) {
+	srv403 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Server", "cloudflare")
+		w.Header().Set("CF-RAY", "a659030b4871ea44-NRT")
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte("error code: 1034"))
+	}))
+	defer srv403.Close()
+
+	host, portStr, _ := net.SplitHostPort(srv403.Listener.Addr().String())
+	port, _ := strconv.Atoi(portStr)
+	if _, ok := probeTrace(context.Background(), host, port, 2*time.Second, "example.com", map[string]ippool.Location{}); ok {
+		t.Fatal("expected 403 response with CF-RAY (error 1034) to be rejected")
+	}
+
+	srv200 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Server", "cloudflare")
+		w.Header().Set("CF-RAY", "a659030b4871ea44-NRT")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("fl=1f1\ncolo=NRT\n"))
+	}))
+	defer srv200.Close()
+
+	host2, portStr2, _ := net.SplitHostPort(srv200.Listener.Addr().String())
+	port2, _ := strconv.Atoi(portStr2)
+	hit, ok := probeTrace(context.Background(), host2, port2, 2*time.Second, "example.com", map[string]ippool.Location{
+		"NRT": {Iata: "NRT", City: "Tokyo", Cca2: "JP"},
+	})
+	if !ok || hit.DataCenter != "NRT" || hit.City != "Tokyo" {
+		t.Fatalf("expected 200 NRT hit, got ok=%v hit=%+v", ok, hit)
 	}
 }

@@ -15,9 +15,9 @@ on:
         type: boolean
         default: true
       release_tag:
-        description: "Release tag when publish_release=true (e.g. v2.0.4)"
+        description: "Release tag when publish_release=true (e.g. v2.0.5)"
         type: string
-        default: "v2.0.4"
+        default: "v2.0.5"
 
 permissions:
   contents: write

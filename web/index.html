@@ -238,8 +238,8 @@
           <input type="number" id="speedTopN" min="1" max="100" value="15">
         </div>
         <div class="field">
-          <label>机房过滤 (留空不限)</label>
-          <input type="text" id="coloFilter" placeholder="如 HKG,NRT,SJC,LAX">
+          <label>机房过滤 (留空不限 · 加 ! 可屏蔽)</label>
+          <input type="text" id="coloFilter" placeholder="只留 HKG,NRT | 屏蔽 !HKG">
         </div>
       </div>
 
@@ -255,7 +255,7 @@
 
       <div class="field" style="margin-top:12px;">
         <label>下载测速 URL (用于评估真实带宽，可填官方测速或自建 Worker/域名文件)</label>
-        <input type="text" id="speedUrl" value="https://speed.cloudflare.com/__down?bytes=100000000">
+        <input type="text" id="speedUrl" value="https://speed.cloudflare.com/__down?bytes=50000000">
       </div>
 
       <div class="btn-row">
